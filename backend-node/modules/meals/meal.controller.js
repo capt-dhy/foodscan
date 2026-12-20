@@ -1,12 +1,19 @@
 
 import * as mealService from "./meal.service.js";
+import { uploadImage as storeImage } from "../../services/cloudinary.service.js";
 
 // Create meal
 export const createMeal = async (req, res, next) => {
   try {
+    const data = { ...req.body };
+    if (req.file) {
+      const image = await storeImage(req.file, "foodscan/meals");
+      data.image = image.url;
+    }
+
     const meal = await mealService.createMeal(
       req.user.id,
-      req.body
+      data
     );
 
     res.status(201).json({
@@ -57,10 +64,16 @@ export const getMealById = async (req, res, next) => {
 // Update meal
 export const updateMeal = async (req, res, next) => {
   try {
+    const data = { ...req.body };
+    if (req.file) {
+      const image = await storeImage(req.file, "foodscan/meals");
+      data.image = image.url;
+    }
+
     const meal = await mealService.updateMeal(
       req.user.id,
       req.params.id,
-      req.body
+      data
     );
 
     res.status(200).json({

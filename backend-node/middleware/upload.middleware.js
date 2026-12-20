@@ -32,5 +32,33 @@ const upload = multer({
   }
 });
 
-// Upload one food or meal image
-export const uploadImage = upload.single("image");
+const uploadSingleImage = upload.single("image");
+
+export const uploadImage = (req, res, next) => {
+  uploadSingleImage(req, res, (error) => {
+    if (error) {
+      next(error);
+      return;
+    }
+
+    if (!req.is("multipart/form-data") || req.body.data === undefined) {
+      next();
+      return;
+    }
+
+    try {
+      const payload = JSON.parse(req.body.data);
+      if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+        throw new Error("Multipart data must be a JSON object.");
+      }
+
+      req.body = { ...req.body, ...payload };
+      delete req.body.data;
+      next();
+    } catch {
+      const parseError = new Error("Multipart data must contain valid JSON.");
+      parseError.statusCode = 400;
+      next(parseError);
+    }
+  });
+};

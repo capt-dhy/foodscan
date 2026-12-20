@@ -1,6 +1,7 @@
 
 import * as userService from "./user.service.js";
 import { updateProfileSchema } from "../../validators/auth.validator.js";
+import { uploadImage as storeImage } from "../../services/cloudinary.service.js";
 
 // Get all users
 export const getAllUsers = async (req, res, next) => {
@@ -34,7 +35,16 @@ export const getUserById = async (req, res, next) => {
 // Update own profile
 export const updateUser = async (req, res, next) => {
   try {
-    const updates = updateProfileSchema.parse(req.body);
+    const updates =
+      req.file && Object.keys(req.body).length === 0
+        ? {}
+        : updateProfileSchema.parse(req.body);
+
+    if (req.file) {
+      const image = await storeImage(req.file, "foodscan/profiles");
+      updates.profileImage = image.url;
+    }
+
     const user = await userService.updateUser(req.user.id, updates);
 
     res.status(200).json({

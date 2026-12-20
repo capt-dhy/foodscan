@@ -10,6 +10,7 @@ import {
 } from "./meal.controller.js";
 
 import { protect } from "../../middleware/auth.middleware.js";
+import { uploadImage } from "../../middleware/upload.middleware.js";
 
 const router = Router();
 
@@ -17,7 +18,7 @@ const router = Router();
 router.use(protect);
 
 // Create a meal
-router.post("/", createMeal);
+router.post("/", uploadImage, createMeal);
 
 // Get all user's meals
 router.get("/", getUserMeals);
@@ -26,7 +27,7 @@ router.get("/", getUserMeals);
 router.get("/:id", getMealById);
 
 // Update a meal
-router.patch("/:id", updateMeal);
+router.patch("/:id", uploadImage, updateMeal);
 
 // Delete a meal
 router.delete("/:id", deleteMeal);

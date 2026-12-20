@@ -1,11 +1,16 @@
 
 import * as savedFoodService from "./savedFood.service.js";
 import { saveFoodSchema } from "../../validators/food.validator.js";
+import { uploadImage as storeImage } from "../../services/cloudinary.service.js";
 
 // Save a food
 export const saveFood = async (req, res, next) => {
   try {
     const foodData = saveFoodSchema.parse(req.body);
+    if (req.file) {
+      const image = await storeImage(req.file, "foodscan/saved-foods");
+      foodData.image = image.url;
+    }
     const food = await savedFoodService.saveFood(
       req.user.id,
       foodData

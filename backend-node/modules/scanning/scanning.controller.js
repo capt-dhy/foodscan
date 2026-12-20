@@ -1,6 +1,7 @@
 import { createScanSchema } from "../../validators/scan.validator.js";
 import * as scanningService from "./scanning.service.js";
 import * as barcodeScanner from "../../services/scanning/barcodeScanner.service.js";
+import { uploadImage as storeImage } from "../../services/cloudinary.service.js";
 
 export const scanBarcode = async (req, res, next) => {
   try {
@@ -19,6 +20,10 @@ export const scanBarcode = async (req, res, next) => {
 export const createScan = async (req, res, next) => {
   try {
     const validatedData = createScanSchema.parse(req.body);
+    if (req.file) {
+      const image = await storeImage(req.file, "foodscan/scans");
+      validatedData.image = image.url;
+    }
 
     const scan = await scanningService.createScan(
       req.user.id,

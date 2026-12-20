@@ -5,7 +5,7 @@ export const env = {
   nodeEnv: process.env.NODE_ENV || 'development',
 
   mongoUri:
-    process.env.MONGODB_URI ?? 'mongodb+srv://dawoodhassan0555_db_user:xmx9x2iHbuyNTllB@cluster0.xseljpt.mongodb.net/',
+    process.env.MONGODB_URI ?? 'mongodb://127.0.0.1:27017/foodscan',
 
   jwtSecret: process.env.JWT_SECRET,
 

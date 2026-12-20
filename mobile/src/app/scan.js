@@ -1,7 +1,8 @@
-import React, { useRef, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Linking,
   Pressable,
   StyleSheet,
   Text,
@@ -13,7 +14,7 @@ import * as ImagePicker from 'expo-image-picker';
 import * as ImageManipulator from 'expo-image-manipulator';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useAuth } from '../context/AuthContext';
 import {
   createScanRecord,
@@ -29,8 +30,38 @@ export default function FoodScanScreen() {
   const [mode, setMode] = useState('food'); // 'food' | 'meal'
   const [flashOn, setFlashOn] = useState(Boolean(settings?.useFlashByDefault));
   const [analyzing, setAnalyzing] = useState(false);
+  const [cameraReady, setCameraReady] = useState(false);
+  const [isFocused, setIsFocused] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
   const cameraRef = useRef(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      setIsFocused(true);
+      return () => {
+        setIsFocused(false);
+        setCameraReady(false);
+      };
+    }, [])
+  );
+
+  const handleRequestCamera = async () => {
+    if (permission && !permission.canAskAgain) {
+      await Linking.openSettings();
+      return;
+    }
+    const res = await requestPermission();
+    if (!res?.granted && res?.canAskAgain === false) {
+      Alert.alert(
+        'Camera Permission Required',
+        'Please enable Camera permission for FoodScan in your device settings.',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Open Settings', onPress: () => Linking.openSettings() },
+        ]
+      );
+    }
+  };
 
   const normalizeImageToJpeg = async (uri) => {
     try {
@@ -129,6 +160,10 @@ export default function FoodScanScreen() {
 
   const handleCapture = async () => {
     if (!cameraRef.current || analyzing) return;
+    if (!cameraReady) {
+      setErrorMsg('Camera is still starting up. Please wait a moment.');
+      return;
+    }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
     try {
       const photo = await cameraRef.current.takePictureAsync({
@@ -202,9 +237,13 @@ export default function FoodScanScreen() {
             You can also choose an existing photo from your gallery.
           </Text>
           <Button
-            title="Enable Camera"
+            title={
+              permission.canAskAgain === false
+                ? 'Open Device Settings'
+                : 'Enable Camera'
+            }
             icon="camera"
-            onPress={requestPermission}
+            onPress={handleRequestCamera}
             style={styles.permBtn}
           />
           <Button
@@ -227,12 +266,25 @@ export default function FoodScanScreen() {
 
   return (
     <View style={styles.container}>
-      <CameraView
-        ref={cameraRef}
-        style={StyleSheet.absoluteFillObject}
-        facing="back"
-        enableTorch={flashOn}
-      />
+      {isFocused ? (
+        <CameraView
+          ref={cameraRef}
+          style={styles.camera}
+          facing="back"
+          active={isFocused}
+          enableTorch={flashOn}
+          onCameraReady={() => {
+            setCameraReady(true);
+            setErrorMsg('');
+          }}
+          onMountError={(event) => {
+            setCameraReady(false);
+            setErrorMsg(
+              event?.message || 'Camera failed to start on this device.'
+            );
+          }}
+        />
+      ) : null}
 
       {/* Dim Overlay + Top/Bottom Controls */}
       <SafeAreaView style={styles.overlay}>
@@ -380,10 +432,13 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: COLORS.cameraBg,
   },
-  overlay: {
+  camera: {
     flex: 1,
+  },
+  overlay: {
+    ...StyleSheet.absoluteFillObject,
     justifyContent: 'space-between',
-    backgroundColor: 'rgba(0,0,0,0.22)',
+    backgroundColor: 'transparent',
   },
   topBar: {
     flexDirection: 'row',

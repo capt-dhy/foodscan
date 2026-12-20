@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { createOpenRouterChatCompletion } from "./openRouter.service.js";
+import { createGeminiVisionCompletion } from "./gemini.service.js";
 import { env } from "../../config/env.js";
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
@@ -88,33 +89,76 @@ function validateImage(file) {
 export async function recognizeFood(file) {
   validateImage(file);
 
-  if (env.aiProvider !== "openrouter") {
-    throw createError("The configured AI provider is not supported.", 500);
-  }
-
   const imageBase64 = file.buffer.toString("base64");
-  const content = await createOpenRouterChatCompletion({
-    maxTokens: 500,
-    messages: [
-      { role: "system", content: systemPrompt },
-      {
-        role: "user",
-        content: [
-          {
-            type: "text",
-            text: "Identify the primary food and return the requested structured result."
+  const userPrompt =
+    "Identify the primary food and return the requested structured result.";
+
+  let content;
+  if (env.aiProvider === "gemini") {
+    content = await createGeminiVisionCompletion({
+      systemPrompt,
+      userPrompt,
+      imageBase64,
+      mimeType: file.mimetype,
+      maxTokens: 600,
+      responseSchema: {
+        type: "OBJECT",
+        properties: {
+          name: { type: "STRING" },
+          description: { type: "STRING" },
+          category: { type: "STRING" },
+          estimatedServingSize: {
+            type: "OBJECT",
+            properties: {
+              value: { type: "NUMBER", nullable: true },
+              unit: { type: "STRING", nullable: true }
+            },
+            required: ["value", "unit"]
           },
-          {
-            type: "image_url",
-            image_url: {
-              url: `data:${file.mimetype};base64,${imageBase64}`,
-              detail: "high"
-            }
-          }
+          confidence: { type: "NUMBER" },
+          ingredients: {
+            type: "ARRAY",
+            items: { type: "STRING" }
+          },
+          recognitionNotes: { type: "STRING" }
+        },
+        required: [
+          "name",
+          "description",
+          "category",
+          "estimatedServingSize",
+          "confidence",
+          "ingredients",
+          "recognitionNotes"
         ]
       }
-    ]
-  });
+    });
+  } else if (env.aiProvider === "openrouter") {
+    content = await createOpenRouterChatCompletion({
+      maxTokens: 500,
+      messages: [
+        { role: "system", content: systemPrompt },
+        {
+          role: "user",
+          content: [
+            {
+              type: "text",
+              text: userPrompt
+            },
+            {
+              type: "image_url",
+              image_url: {
+                url: `data:${file.mimetype};base64,${imageBase64}`,
+                detail: "high"
+              }
+            }
+          ]
+        }
+      ]
+    });
+  } else {
+    throw createError("The configured AI provider is not supported.", 500);
+  }
 
   let result;
   try {

@@ -1,6 +1,7 @@
 
 import { z } from "zod";
 import { createOpenRouterChatCompletion } from "./openRouter.service.js";
+import { createGeminiVisionCompletion } from "./gemini.service.js";
 import { env } from "../../config/env.js";
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
@@ -106,42 +107,102 @@ function validateImage(file) {
 export async function recognizeMeal(file) {
   validateImage(file);
 
-  if (
-    env.aiProvider !== "openrouter"
-  ) {
+  const imageBase64 = file.buffer.toString("base64");
+  const userPrompt =
+    "Identify every clearly visible food component in this meal and estimate their individual serving sizes.";
+
+  let content;
+  if (env.aiProvider === "gemini") {
+    content = await createGeminiVisionCompletion({
+      systemPrompt,
+      userPrompt,
+      imageBase64,
+      mimeType: file.mimetype,
+      maxTokens: 1200,
+      responseSchema: {
+        type: "OBJECT",
+        properties: {
+          mealName: { type: "STRING" },
+          description: { type: "STRING" },
+          mealType: {
+            type: "STRING",
+            enum: ["breakfast", "lunch", "dinner", "snack", "other"]
+          },
+          items: {
+            type: "ARRAY",
+            items: {
+              type: "OBJECT",
+              properties: {
+                name: { type: "STRING" },
+                description: { type: "STRING" },
+                estimatedServingSize: {
+                  type: "OBJECT",
+                  properties: {
+                    value: { type: "NUMBER", nullable: true },
+                    unit: { type: "STRING", nullable: true }
+                  },
+                  required: ["value", "unit"]
+                },
+                confidence: { type: "NUMBER" },
+                ingredients: {
+                  type: "ARRAY",
+                  items: { type: "STRING" }
+                }
+              },
+              required: [
+                "name",
+                "description",
+                "estimatedServingSize",
+                "confidence",
+                "ingredients"
+              ]
+            }
+          },
+          confidence: { type: "NUMBER" },
+          recognitionNotes: { type: "STRING" }
+        },
+        required: [
+          "mealName",
+          "description",
+          "mealType",
+          "items",
+          "confidence",
+          "recognitionNotes"
+        ]
+      }
+    });
+  } else if (env.aiProvider === "openrouter") {
+    content = await createOpenRouterChatCompletion({
+      maxTokens: 1200,
+      messages: [
+        {
+          role: "system",
+          content: systemPrompt
+        },
+        {
+          role: "user",
+          content: [
+            {
+              type: "text",
+              text: userPrompt
+            },
+            {
+              type: "image_url",
+              image_url: {
+                url: `data:${file.mimetype};base64,${imageBase64}`,
+                detail: "high"
+              }
+            }
+          ]
+        }
+      ]
+    });
+  } else {
     throw createError(
       "The configured AI provider is not supported.",
       500
     );
   }
-
-  const imageBase64 = file.buffer.toString("base64");
-
-  const content = await createOpenRouterChatCompletion({
-    maxTokens: 1200,
-    messages: [
-      {
-        role: "system",
-        content: systemPrompt
-      },
-      {
-        role: "user",
-        content: [
-          {
-            type: "text",
-            text: "Identify every clearly visible food component in this meal and estimate their individual serving sizes."
-          },
-          {
-            type: "image_url",
-            image_url: {
-              url: `data:${file.mimetype};base64,${imageBase64}`,
-              detail: "high"
-            }
-          }
-        ]
-      }
-    ]
-  });
 
   let result;
 

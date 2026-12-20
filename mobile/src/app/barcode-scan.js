@@ -1,8 +1,9 @@
-import React, { useRef, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
+  Linking,
   Platform,
   Pressable,
   StyleSheet,
@@ -14,7 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useAuth } from '../context/AuthContext';
 import { createScanRecord, lookupBarcode } from '../services/scanService';
 import Button from '../components/Button';
@@ -37,8 +38,36 @@ export default function BarcodeScanScreen() {
   const [manualCode, setManualCode] = useState('');
   const [showManual, setShowManual] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [isFocused, setIsFocused] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
   const lockedRef = useRef(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      setIsFocused(true);
+      return () => {
+        setIsFocused(false);
+      };
+    }, [])
+  );
+
+  const handleRequestCamera = async () => {
+    if (permission && !permission.canAskAgain) {
+      await Linking.openSettings();
+      return;
+    }
+    const res = await requestPermission();
+    if (!res?.granted && res?.canAskAgain === false) {
+      Alert.alert(
+        'Camera Permission Required',
+        'Please enable Camera permission for FoodScan in your device settings.',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Open Settings', onPress: () => Linking.openSettings() },
+        ]
+      );
+    }
+  };
 
   const handleLookup = async (rawCode) => {
     const barcode = String(rawCode || '').trim();
@@ -146,19 +175,25 @@ export default function BarcodeScanScreen() {
 
   return (
     <View style={styles.container}>
-      {permission?.granted ? (
+      {permission?.granted && isFocused ? (
         <CameraView
-          style={StyleSheet.absoluteFillObject}
+          style={styles.camera}
           facing="back"
+          active={isFocused}
           enableTorch={flashOn}
           barcodeScannerSettings={{ barcodeTypes: SUPPORTED_BARCODES }}
           onBarcodeScanned={loading ? undefined : onBarcodeScanned}
+          onMountError={(event) => {
+            setErrorMsg(
+              event?.message || 'Camera failed to start on this device.'
+            );
+          }}
         />
       ) : null}
 
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.flex}
+        style={styles.overlayWrap}
       >
         <SafeAreaView style={styles.overlay}>
           {/* Top bar */}
@@ -202,8 +237,12 @@ export default function BarcodeScanScreen() {
                   enter a barcode number below.
                 </Text>
                 <Button
-                  title="Enable Camera"
-                  onPress={requestPermission}
+                  title={
+                    permission && permission.canAskAgain === false
+                      ? 'Open Device Settings'
+                      : 'Enable Camera'
+                  }
+                  onPress={handleRequestCamera}
                   size="md"
                   style={styles.permBtn}
                 />
@@ -292,6 +331,10 @@ export default function BarcodeScanScreen() {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  camera: { flex: 1 },
+  overlayWrap: {
+    ...StyleSheet.absoluteFillObject,
+  },
   container: {
     flex: 1,
     backgroundColor: COLORS.cameraBg,
@@ -299,7 +342,7 @@ const styles = StyleSheet.create({
   overlay: {
     flex: 1,
     justifyContent: 'space-between',
-    backgroundColor: 'rgba(0,0,0,0.3)',
+    backgroundColor: 'transparent',
   },
   topBar: {
     flexDirection: 'row',

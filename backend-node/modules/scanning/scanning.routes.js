@@ -10,13 +10,14 @@ import {
 } from "./scanning.controller.js";
 
 import { protect } from "../../middleware/auth.middleware.js";
+import { uploadImage } from "../../middleware/upload.middleware.js";
 
 const router = Router();
 
 router.use(protect);
 
 // Save a scan
-router.post("/", createScan);
+router.post("/", uploadImage, createScan);
 
 // Look up a product by barcode
 router.get("/barcode/:barcode", scanBarcode);

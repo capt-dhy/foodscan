@@ -13,4 +13,8 @@ export const env = {
   aiApiKey: process.env.OPENROUTER_API_KEY,
   aiModel:
     process.env.AI_MODEL || 'nvidia/nemotron-3.5-super-vl:free',
+
+  cloudinaryCloudName: process.env.CLOUDINARY_CLOUD_NAME,
+  cloudinaryApiKey: process.env.CLOUDINARY_API_KEY,
+  cloudinaryApiSecret: process.env.CLOUDINARY_API_SECRET,
 };

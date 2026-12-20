@@ -15,6 +15,7 @@
       }
     },
     "android": {
+      "package": "com.foodscan.mobile",
       "adaptiveIcon": {
         "backgroundColor": "#F0FDF4",
         "foregroundImage": "./assets/android-icon-foreground.png",

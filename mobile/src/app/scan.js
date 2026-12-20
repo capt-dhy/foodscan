@@ -24,7 +24,7 @@ import Button from '../components/Button';
 import { COLORS, RADIUS } from '../constants/theme';
 
 export default function FoodScanScreen() {
-  const { token, settings, triggerDashboardRefresh } = useAuth();
+  const { token, settings, triggerDashboardRefresh, handleUnauthorized } = useAuth();
   const [permission, requestPermission] = useCameraPermissions();
   const [mode, setMode] = useState('food'); // 'food' | 'meal'
   const [flashOn, setFlashOn] = useState(Boolean(settings?.useFlashByDefault));
@@ -69,12 +69,18 @@ export default function FoodScanScreen() {
         throw new Error('No recognition result returned by the server.');
       }
 
+      const remoteImage =
+        typeof (data.imageUrl || data.image) === 'string' &&
+        (data.imageUrl || data.image).startsWith('http')
+          ? data.imageUrl || data.image
+          : null;
+
       if (settings?.autoSaveScans) {
         try {
           await createScanRecord(token, {
             scanType: mode === 'meal' ? 'meal' : 'food',
             inputValue: null,
-            image: null,
+            image: remoteImage,
             result: {
               name: mode === 'meal' ? data.mealName : data.name,
               brand: null,
@@ -83,15 +89,6 @@ export default function FoodScanScreen() {
                 mode === 'meal'
                   ? data.mealType || 'meal'
                   : data.category || null,
-            },
-            nutrition: {
-              calories: 0,
-              protein: 0,
-              carbohydrates: 0,
-              fat: 0,
-              sugar: 0,
-              fiber: 0,
-              sodium: 0,
             },
             source: 'ai',
             status: 'successful',
@@ -112,12 +109,13 @@ export default function FoodScanScreen() {
           result: JSON.stringify({
             kind: mode === 'meal' ? 'ai_meal' : 'ai_food',
             source: 'ai',
-            imageUri: jpegUri,
+            imageUri: remoteImage || jpegUri,
             data,
           }),
         },
       });
     } catch (err) {
+      if (await handleUnauthorized(err)) return;
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(
         () => {}
       );

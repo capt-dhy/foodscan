@@ -6,17 +6,20 @@ export function formatNumber(value, decimals = 0) {
 }
 
 export function formatCalories(value) {
+  if (value === null || value === undefined) return '—';
   return `${formatNumber(value, 0)} kcal`;
 }
 
 export function formatGrams(value, decimals = 1) {
+  if (value === null || value === undefined) return '—';
   const num = Number(value);
-  if (!Number.isFinite(num)) return '0g';
+  if (!Number.isFinite(num)) return '—';
   const rounded = Number(num.toFixed(decimals));
   return `${rounded}g`;
 }
 
 export function formatMilligrams(value) {
+  if (value === null || value === undefined) return '—';
   return `${formatNumber(value, 0)} mg`;
 }
 
@@ -170,18 +173,60 @@ export function normalizeEmptyNutrition() {
   };
 }
 
+export const NUTRITION_FIELDS = [
+  'calories',
+  'protein',
+  'carbohydrates',
+  'fat',
+  'sugar',
+  'fiber',
+  'sodium',
+];
+
+export function hasKnownNutrition(nutrition, source = 'manual') {
+  if (!nutrition || typeof nutrition !== 'object') return false;
+  const numericValues = NUTRITION_FIELDS.map((field) => nutrition[field]).filter(
+    (val) => val !== null && val !== undefined && Number.isFinite(Number(val))
+  );
+
+  if (numericValues.length === 0) return false;
+
+  // AI recognition does not return nutrition and MongoDB defaults missing fields to 0.
+  // Treat AI records with all-zero values as unavailable unless positive nutrition was entered.
+  if (source === 'ai') {
+    return numericValues.some((val) => Number(val) > 0);
+  }
+
+  return true;
+}
+
+export function parseOptionalNutritionInput(raw) {
+  if (raw === null || raw === undefined) return null;
+  const trimmed = String(raw).trim();
+  if (!trimmed) return null;
+  const parsed = Number(trimmed);
+  if (!Number.isFinite(parsed) || parsed < 0) return null;
+  return Number(parsed.toFixed(2));
+}
+
+export function parseManualNutrition(rawMap = {}) {
+  const parsed = {};
+  let hasAny = false;
+
+  for (const field of NUTRITION_FIELDS) {
+    const val = parseOptionalNutritionInput(rawMap[field]);
+    if (val !== null) {
+      hasAny = true;
+    }
+    parsed[field] = val;
+  }
+
+  return hasAny ? parsed : null;
+}
+
 export function sanitizeNutritionObject(raw = {}) {
-  const fields = [
-    'calories',
-    'protein',
-    'carbohydrates',
-    'fat',
-    'sugar',
-    'fiber',
-    'sodium',
-  ];
   const result = {};
-  for (const field of fields) {
+  for (const field of NUTRITION_FIELDS) {
     const val = Number(raw?.[field]);
     result[field] = Number.isFinite(val) && val >= 0 ? Number(val.toFixed(2)) : 0;
   }

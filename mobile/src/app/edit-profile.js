@@ -19,7 +19,7 @@ import { getInitials } from '../utils/format';
 import { COLORS, RADIUS, SHADOWS } from '../constants/theme';
 
 export default function EditProfileScreen() {
-  const { user, updateProfile } = useAuth();
+  const { user, updateProfile, handleUnauthorized } = useAuth();
   const [name, setName] = useState(user?.name || '');
   const [email, setEmail] = useState(user?.email || '');
   const [errors, setErrors] = useState({});
@@ -44,6 +44,7 @@ export default function EditProfileScreen() {
         { text: 'OK', onPress: () => router.back() },
       ]);
     } catch (err) {
+      if (await handleUnauthorized(err)) return;
       Alert.alert('Update Failed', err?.message || 'Unable to update profile.');
     } finally {
       setSaving(false);

@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { router } from 'expo-router';
 import {
   clearAuthToken,
   clearUserCache,
@@ -179,6 +180,18 @@ export function AuthProvider({ children }) {
     [settings]
   );
 
+  const handleUnauthorized = useCallback(
+    async (err) => {
+      if (err?.status === 401) {
+        await logout();
+        router.replace('/(auth)/login');
+        return true;
+      }
+      return false;
+    },
+    [logout]
+  );
+
   const value = useMemo(
     () => ({
       token,
@@ -192,6 +205,7 @@ export function AuthProvider({ children }) {
       login,
       register,
       logout,
+      handleUnauthorized,
       updateProfile,
       removeAccount,
       completeOnboarding,
@@ -210,6 +224,7 @@ export function AuthProvider({ children }) {
       login,
       register,
       logout,
+      handleUnauthorized,
       updateProfile,
       removeAccount,
       completeOnboarding,

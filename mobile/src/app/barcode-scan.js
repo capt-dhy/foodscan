@@ -31,7 +31,7 @@ const SUPPORTED_BARCODES = [
 ];
 
 export default function BarcodeScanScreen() {
-  const { token, settings, triggerDashboardRefresh } = useAuth();
+  const { token, settings, triggerDashboardRefresh, handleUnauthorized } = useAuth();
   const [permission, requestPermission] = useCameraPermissions();
   const [flashOn, setFlashOn] = useState(false);
   const [manualCode, setManualCode] = useState('');
@@ -125,6 +125,7 @@ export default function BarcodeScanScreen() {
         lockedRef.current = false;
       }, 1500);
     } catch (err) {
+      if (await handleUnauthorized(err)) return;
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(
         () => {}
       );

@@ -56,53 +56,16 @@ export default function AddToMealModal({
     };
   };
 
-  const previewNutrition = scaleNutrition(initialNutrition);
-
-  const handleSave = () => {
-    const trimmedName = String(mealName || '').trim();
-    if (!trimmedName) {
-      setError('Please enter a meal name.');
-      return;
-    }
-
-    setError('');
-
-    const items =
-      initialItems.length > 0
-        ? initialItems.map((item) => ({
-            name: item.name || trimmedName,
-            servingSize: {
-              value: Math.max(
-                0,
-                Number(((Number(item.servingSize?.value) || 1) * multiplier).toFixed(2))
-              ),
-              unit: item.servingSize?.unit || 'serving',
-            },
-            nutrition: scaleNutrition(item.nutrition || {}),
-          }))
-        : [
-            {
-              name: trimmedName,
-              servingSize: {
-                value: Number(multiplier.toFixed(2)),
-                unit: 'serving',
-              },
-              nutrition: previewNutrition,
-            },
-          ];
-
-    const totalNutrition = items.reduce(
-      (acc, it) => ({
-        calories: Number((acc.calories + (it.nutrition.calories || 0)).toFixed(2)),
-        protein: Number((acc.protein + (it.nutrition.protein || 0)).toFixed(2)),
-        carbohydrates: Number(
-          (acc.carbohydrates + (it.nutrition.carbohydrates || 0)).toFixed(2)
-        ),
-        fat: Number((acc.fat + (it.nutrition.fat || 0)).toFixed(2)),
-        sugar: Number((acc.sugar + (it.nutrition.sugar || 0)).toFixed(2)),
-        fiber: Number((acc.fiber + (it.nutrition.fiber || 0)).toFixed(2)),
-        sodium: Number((acc.sodium + (it.nutrition.sodium || 0)).toFixed(2)),
-      }),
+  const sumItemsNutrition = (list = []) =>
+    list.reduce(
+      (acc, it) => {
+        for (const field of NUTRITION_FIELDS) {
+          acc[field] = Number(
+            (acc[field] + (Number(it?.nutrition?.[field]) || 0)).toFixed(2)
+          );
+        }
+        return acc;
+      },
       {
         calories: 0,
         protein: 0,
@@ -113,6 +76,94 @@ export default function AddToMealModal({
         sodium: 0,
       }
     );
+
+  const distributeNutrition = (total, count) => {
+    if (count <= 1) return [total];
+    const shares = Array.from({ length: count }, () => ({}));
+    for (const field of NUTRITION_FIELDS) {
+      const val = Number(total[field]) || 0;
+      const baseShare = Number((val / count).toFixed(2));
+      const remainder = Number((val - baseShare * (count - 1)).toFixed(2));
+      for (let i = 0; i < count; i += 1) {
+        shares[i][field] = i === 0 ? Math.max(0, remainder) : baseShare;
+      }
+    }
+    return shares;
+  };
+
+  const hasItemLevelNutrition = initialItems.some((item) =>
+    hasKnownNutrition(item?.nutrition, 'manual')
+  );
+  const effectiveNutritionKnown = Boolean(nutritionKnown || hasItemLevelNutrition);
+
+  const previewNutrition = effectiveNutritionKnown
+    ? hasItemLevelNutrition
+      ? scaleNutrition(sumItemsNutrition(initialItems))
+      : scaleNutrition(initialNutrition || {})
+    : null;
+
+  const handleSave = () => {
+    const trimmedName = String(mealName || '').trim();
+    if (!trimmedName) {
+      setError('Please enter a meal name.');
+      return;
+    }
+
+    if (!effectiveNutritionKnown) {
+      setError('Nutrition values are required before logging this meal.');
+      return;
+    }
+
+    setError('');
+
+    let items;
+    let totalNutrition;
+
+    if (initialItems.length > 0) {
+      if (hasItemLevelNutrition) {
+        items = initialItems.map((item) => ({
+          name: item.name || trimmedName,
+          servingSize: {
+            value: Math.max(
+              0,
+              Number(((Number(item.servingSize?.value) || 1) * multiplier).toFixed(2))
+            ),
+            unit: item.servingSize?.unit || 'serving',
+          },
+          nutrition: scaleNutrition(item.nutrition || {}),
+        }));
+        totalNutrition = sumItemsNutrition(items);
+      } else {
+        totalNutrition = scaleNutrition(initialNutrition || {});
+        const distributed = distributeNutrition(
+          totalNutrition,
+          initialItems.length
+        );
+        items = initialItems.map((item, idx) => ({
+          name: item.name || trimmedName,
+          servingSize: {
+            value: Math.max(
+              0,
+              Number(((Number(item.servingSize?.value) || 1) * multiplier).toFixed(2))
+            ),
+            unit: item.servingSize?.unit || 'serving',
+          },
+          nutrition: distributed[idx],
+        }));
+      }
+    } else {
+      totalNutrition = scaleNutrition(initialNutrition || {});
+      items = [
+        {
+          name: trimmedName,
+          servingSize: {
+            value: Number(multiplier.toFixed(2)),
+            unit: 'serving',
+          },
+          nutrition: totalNutrition,
+        },
+      ];
+    }
 
     onSubmit({
       name: trimmedName,
@@ -197,32 +248,38 @@ export default function AddToMealModal({
 
               <View style={styles.previewBox}>
                 <Text style={styles.previewTitle}>Meal Nutrition Summary</Text>
-                <View style={styles.previewGrid}>
-                  <View style={styles.previewCell}>
-                    <Text style={styles.previewVal}>
-                      {formatCalories(previewNutrition.calories)}
-                    </Text>
-                    <Text style={styles.previewKey}>Calories</Text>
+                {effectiveNutritionKnown && previewNutrition ? (
+                  <View style={styles.previewGrid}>
+                    <View style={styles.previewCell}>
+                      <Text style={styles.previewVal}>
+                        {formatCalories(previewNutrition.calories)}
+                      </Text>
+                      <Text style={styles.previewKey}>Calories</Text>
+                    </View>
+                    <View style={styles.previewCell}>
+                      <Text style={[styles.previewVal, { color: COLORS.protein }]}>
+                        {formatGrams(previewNutrition.protein)}
+                      </Text>
+                      <Text style={styles.previewKey}>Protein</Text>
+                    </View>
+                    <View style={styles.previewCell}>
+                      <Text style={[styles.previewVal, { color: COLORS.carbs }]}>
+                        {formatGrams(previewNutrition.carbohydrates)}
+                      </Text>
+                      <Text style={styles.previewKey}>Carbs</Text>
+                    </View>
+                    <View style={styles.previewCell}>
+                      <Text style={[styles.previewVal, { color: COLORS.fat }]}>
+                        {formatGrams(previewNutrition.fat)}
+                      </Text>
+                      <Text style={styles.previewKey}>Fat</Text>
+                    </View>
                   </View>
-                  <View style={styles.previewCell}>
-                    <Text style={[styles.previewVal, { color: COLORS.protein }]}>
-                      {formatGrams(previewNutrition.protein)}
-                    </Text>
-                    <Text style={styles.previewKey}>Protein</Text>
-                  </View>
-                  <View style={styles.previewCell}>
-                    <Text style={[styles.previewVal, { color: COLORS.carbs }]}>
-                      {formatGrams(previewNutrition.carbohydrates)}
-                    </Text>
-                    <Text style={styles.previewKey}>Carbs</Text>
-                  </View>
-                  <View style={styles.previewCell}>
-                    <Text style={[styles.previewVal, { color: COLORS.fat }]}>
-                      {formatGrams(previewNutrition.fat)}
-                    </Text>
-                    <Text style={styles.previewKey}>Fat</Text>
-                  </View>
-                </View>
+                ) : (
+                  <Text style={styles.unavailableNote}>
+                    Nutrition unavailable — enter estimated values before logging this meal.
+                  </Text>
+                )}
               </View>
 
               <Button
@@ -230,6 +287,7 @@ export default function AddToMealModal({
                 icon="checkmark-circle-outline"
                 onPress={handleSave}
                 loading={loading}
+                disabled={!effectiveNutritionKnown}
                 style={styles.submitBtn}
               />
             </ScrollView>
@@ -343,6 +401,12 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: COLORS.textMuted,
     marginTop: 2,
+  },
+  unavailableNote: {
+    fontSize: 12,
+    color: COLORS.warning,
+    fontWeight: '600',
+    lineHeight: 18,
   },
   submitBtn: {
     marginBottom: 6,

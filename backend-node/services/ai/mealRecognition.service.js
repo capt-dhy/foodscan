@@ -101,7 +101,6 @@ export async function recognizeMeal(file) {
     "Identify every clearly visible food component in this meal and estimate their individual serving sizes.";
 
   const content = await createGeminiVisionCompletion({
-    content = await createGeminiVisionCompletion({
       systemPrompt,
       userPrompt,
       imageBase64,
@@ -159,8 +158,6 @@ export async function recognizeMeal(file) {
         ]
       }
     });
-
-  });
 
   const result = parseRecognitionJson(content, "Meal recognition");
   const validation = mealRecognitionSchema.safeParse(result);

@@ -3,6 +3,29 @@ import { env } from "../../../config/env.js";
 
 const REQUEST_TIMEOUT_MS = 12_000;
 
+const CUISINE_ALIASES = {
+  "west african": ["nigerian", "ghanaian", "senegalese", "ivorian", "sierra leonean", "liberian", "gambian", "togolese", "beninese", "burkinabe", "malian", "nigerien", "guinean"],
+  "east african": ["kenyan", "ethiopian", "tanzanian", "ugandan", "rwandan", "burundian", "somali", "eritrean"],
+  "north african": ["moroccan", "egyptian", "tunisian", "algerian", "libyan", "sudanese"],
+  "southern african": ["south african", "zimbabwean", "zambian", "botswanan", "namibian", "mozambican", "malawian", "lesotho", "swazi"],
+  "central african": ["cameroonian", "congolese", "gabonese", "chadian", "central african"]
+};
+
+export function matchesCuisine(recipeCuisine, requestedCuisine) {
+  if (!requestedCuisine) return true;
+  if (typeof recipeCuisine !== "string" || !recipeCuisine.trim()) return true;
+
+  const recipeArea = recipeCuisine.trim().toLowerCase();
+  const requestedArea = requestedCuisine.trim().toLowerCase();
+  if (!requestedArea) return true;
+  if (recipeArea.includes(requestedArea) || requestedArea.includes(recipeArea)) {
+    return true;
+  }
+
+  const aliases = CUISINE_ALIASES[requestedArea];
+  return aliases ? aliases.some((alias) => recipeArea.includes(alias)) : false;
+}
+
 function createError(message, statusCode) {
   const error = new Error(message);
   error.statusCode = statusCode;
@@ -120,9 +143,7 @@ export async function searchRecipes(query, cuisine, clientOverride) {
     .filter(Boolean);
 
   const filtered = cuisine
-    ? normalized.filter((recipe) =>
-        recipe.cuisine?.toLowerCase().includes(cuisine.toLowerCase())
-      )
+    ? normalized.filter((recipe) => matchesCuisine(recipe.cuisine, cuisine))
     : normalized;
 
   const seen = new Set();

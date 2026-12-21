@@ -19,7 +19,14 @@ import ConfirmModal from '../components/ConfirmModal';
 import { COLORS, RADIUS, SHADOWS } from '../constants/theme';
 
 export default function SettingsScreen() {
-  const { goals, settings, updateGoals, updateSettings, removeAccount } = useAuth();
+  const {
+    goals,
+    settings,
+    updateGoals,
+    updateSettings,
+    removeAccount,
+    handleUnauthorized,
+  } = useAuth();
 
   const [calories, setCalories] = useState(String(goals?.calories ?? 2000));
   const [protein, setProtein] = useState(String(goals?.protein ?? 100));
@@ -80,6 +87,7 @@ export default function SettingsScreen() {
       router.replace('/(auth)/login');
     } catch (err) {
       setShowDeleteModal(false);
+      if (await handleUnauthorized(err)) return;
       Alert.alert('Error', err?.message || 'Unable to delete account.');
     } finally {
       setDeletingAccount(false);

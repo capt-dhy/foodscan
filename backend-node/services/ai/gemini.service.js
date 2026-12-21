@@ -18,6 +18,17 @@ const createError = (message, statusCode) => {
   return error;
 };
 
+function stripCodeFences(text) {
+  const trimmed = String(text || "").trim();
+  if (trimmed.startsWith("```")) {
+    return trimmed
+      .replace(/^```(?:json)?\s*/i, "")
+      .replace(/\s*```$/, "")
+      .trim();
+  }
+  return trimmed;
+}
+
 export function extractGeminiTextContent(response) {
   const parts = response?.data?.candidates?.[0]?.content?.parts;
   if (!Array.isArray(parts)) {
@@ -29,14 +40,90 @@ export function extractGeminiTextContent(response) {
     .map((part) => part.text)
     .join("");
 
-  if (!text) {
+  if (!text.trim()) {
     throw createError("Gemini returned an empty or invalid response.", 502);
   }
 
-  return text;
+  return stripCodeFences(text);
 }
 
-function getUserAndSystemParts(messages) {
+export async function createGeminiVisionCompletion({
+  systemPrompt,
+  userPrompt,
+  imageBase64,
+  mimeType,
+  responseSchema,
+  model = env.geminiModel,
+  maxTokens = 800
+}) {
+  const apiKey = env.geminiApiKey;
+  if (!apiKey) {
+    throw createError(
+      "AI recognition is not configured. Set the GEMINI_API_KEY environment variable.",
+      500
+    );
+  }
+
+  let response;
+  try {
+    response = await client.post(
+      `/models/${encodeURIComponent(model)}:generateContent`,
+      {
+        systemInstruction: {
+          parts: [{ text: systemPrompt }]
+        },
+        contents: [
+          {
+            role: "user",
+            parts: [
+              { text: userPrompt },
+              {
+                inlineData: {
+                  mimeType,
+                  data: imageBase64
+                }
+              }
+            ]
+          }
+        ],
+        generationConfig: {
+          responseMimeType: "application/json",
+          ...(responseSchema ? { responseSchema } : {}),
+          maxOutputTokens: maxTokens
+        }
+      },
+      {
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey
+        }
+      }
+    );
+  } catch (error) {
+    if (error.code === "ECONNABORTED" || error.code === "ETIMEDOUT") {
+      throw createError("Gemini request timed out.", 504);
+    }
+    throw createError("Gemini request failed.", 502);
+  }
+
+  return extractGeminiTextContent(response);
+}
+
+export async function createGeminiChatCompletion({
+  messages,
+  model = env.geminiModel,
+  maxTokens = 500
+}) {
+  if (!env.geminiApiKey) {
+    throw createError(
+      "AI recognition is not configured. Set the GEMINI_API_KEY environment variable.",
+      500
+    );
+  }
+  if (!Array.isArray(messages) || messages.length === 0) {
+    throw createError("Gemini request messages are required.", 500);
+  }
+
   const systemText = messages
     .filter((message) => message.role === "system")
     .map((message) =>
@@ -48,15 +135,11 @@ function getUserAndSystemParts(messages) {
   const userMessage = [...messages]
     .reverse()
     .find((message) => message.role === "user");
-
-  if (!userMessage) {
-    throw createError("Gemini request messages are required.", 500);
-  }
-
   const parts = [];
-  if (typeof userMessage.content === "string") {
+
+  if (typeof userMessage?.content === "string") {
     parts.push({ text: userMessage.content });
-  } else if (Array.isArray(userMessage.content)) {
+  } else if (Array.isArray(userMessage?.content)) {
     for (const item of userMessage.content) {
       if (item?.type === "text" && typeof item.text === "string") {
         parts.push({ text: item.text });
@@ -81,42 +164,20 @@ function getUserAndSystemParts(messages) {
     throw createError("Gemini request messages are required.", 500);
   }
 
-  return { systemText, parts };
-}
-
-export async function createGeminiChatCompletion({
-  messages,
-  model = env.geminiModel,
-  maxTokens = 500
-}) {
-  if (!env.geminiApiKey) {
-    throw createError(
-      "AI recognition is not configured. Set the GEMINI_API_KEY environment variable.",
-      500
-    );
-  }
-
-  if (!Array.isArray(messages) || messages.length === 0) {
-    throw createError("Gemini request messages are required.", 500);
-  }
-
-  const { systemText, parts } = getUserAndSystemParts(messages);
-  const body = {
-    contents: [{ role: "user", parts }],
-    generationConfig: {
-      maxOutputTokens: maxTokens,
-      responseMimeType: "application/json"
-    },
-    ...(systemText
-      ? { systemInstruction: { parts: [{ text: systemText }] } }
-      : {})
-  };
-
   let response;
   try {
     response = await client.post(
       `/models/${encodeURIComponent(model)}:generateContent`,
-      body,
+      {
+        ...(systemText
+          ? { systemInstruction: { parts: [{ text: systemText }] } }
+          : {}),
+        contents: [{ role: "user", parts }],
+        generationConfig: {
+          maxOutputTokens: maxTokens,
+          responseMimeType: "application/json"
+        }
+      },
       {
         headers: {
           "x-goog-api-key": env.geminiApiKey,

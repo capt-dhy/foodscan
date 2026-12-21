@@ -26,12 +26,13 @@ import {
   formatGrams,
   formatMilligrams,
   getMealTypeLabel,
+  hasKnownNutrition,
   isValidRemoteImage,
   sanitizeNutritionObject,
 } from '../utils/format';
 
 export default function NutritionDetailsScreen() {
-  const { token, triggerDashboardRefresh } = useAuth();
+  const { token, triggerDashboardRefresh, handleUnauthorized } = useAuth();
   const params = useLocalSearchParams();
 
   const item = useMemo(() => {
@@ -42,9 +43,15 @@ export default function NutritionDetailsScreen() {
     }
   }, [params.payload]);
 
+  const nutritionKnown = useMemo(() => {
+    if (!item) return false;
+    if (item.nutritionKnown !== undefined) return Boolean(item.nutritionKnown);
+    return hasKnownNutrition(item.nutrition, item.source || 'manual');
+  }, [item]);
+
   const baseNutrition = useMemo(
-    () => sanitizeNutritionObject(item?.nutrition || {}),
-    [item]
+    () => (nutritionKnown ? sanitizeNutritionObject(item?.nutrition || {}) : null),
+    [item, nutritionKnown]
   );
 
   const [servingGrams, setServingGrams] = useState('100');
@@ -94,6 +101,7 @@ export default function NutritionDetailsScreen() {
         setDisplayedNutrition(sanitizeNutritionObject(totals));
       }
     } catch (err) {
+      if (await handleUnauthorized(err)) return;
       Alert.alert(
         'Calculation error',
         err?.message || 'Unable to recalculate nutrition.'
@@ -107,19 +115,30 @@ export default function NutritionDetailsScreen() {
     if (!token) return;
     setSavingFood(true);
     try {
-      await saveFoodItem(token, {
+      const payload = {
         foodType: item.barcode ? 'product' : item.kind === 'meal' ? 'meal' : 'food',
         name: item.name || 'Saved Food',
         brand: item.brand || null,
-        image: isValidRemoteImage(item.image) && item.image.startsWith('http')
-          ? item.image
-          : null,
+        image:
+          isValidRemoteImage(item.image) && item.image.startsWith('http')
+            ? item.image
+            : null,
         barcode: item.barcode || null,
-        nutrition: displayedNutrition,
         source: item.source || 'manual',
-      });
+      };
+
+      if (nutritionKnown) {
+        // Keep Open Food Facts saved foods on a per-100g basis
+        const nutritionToSave = isPer100g ? baseNutrition : displayedNutrition;
+        if (nutritionToSave) {
+          payload.nutrition = nutritionToSave;
+        }
+      }
+
+      await saveFoodItem(token, payload);
       Alert.alert('Saved', `"${item.name}" has been added to Saved Foods.`);
     } catch (err) {
+      if (await handleUnauthorized(err)) return;
       Alert.alert('Error', err?.message || 'Unable to save food.');
     } finally {
       setSavingFood(false);
@@ -134,20 +153,22 @@ export default function NutritionDetailsScreen() {
       setMealModalOpen(false);
       Alert.alert('Meal Logged', `"${payload.name}" was logged.`);
     } catch (err) {
+      if (await handleUnauthorized(err)) return;
       Alert.alert('Error', err?.message || 'Unable to log meal.');
     } finally {
       setLoggingMeal(false);
     }
   };
 
+  const n = nutritionKnown ? displayedNutrition : null;
   const nutrientRows = [
-    { label: 'Calories', value: formatCalories(displayedNutrition.calories), bold: true },
-    { label: 'Protein', value: formatGrams(displayedNutrition.protein), color: COLORS.protein },
-    { label: 'Carbohydrates', value: formatGrams(displayedNutrition.carbohydrates), color: COLORS.carbs },
-    { label: 'Sugar', value: formatGrams(displayedNutrition.sugar), indent: true },
-    { label: 'Fiber', value: formatGrams(displayedNutrition.fiber), indent: true },
-    { label: 'Fat', value: formatGrams(displayedNutrition.fat), color: COLORS.fat },
-    { label: 'Sodium', value: formatMilligrams(displayedNutrition.sodium) },
+    { label: 'Calories', value: formatCalories(n?.calories), bold: true },
+    { label: 'Protein', value: formatGrams(n?.protein), color: COLORS.protein },
+    { label: 'Carbohydrates', value: formatGrams(n?.carbohydrates), color: COLORS.carbs },
+    { label: 'Sugar', value: formatGrams(n?.sugar), indent: true },
+    { label: 'Fiber', value: formatGrams(n?.fiber), indent: true },
+    { label: 'Fat', value: formatGrams(n?.fat), color: COLORS.fat },
+    { label: 'Sodium', value: formatMilligrams(n?.sodium) },
   ];
 
   return (
@@ -184,7 +205,7 @@ export default function NutritionDetailsScreen() {
         </View>
 
         {/* Serving calculator (backend POST /nutrition/calculate) */}
-        {isPer100g ? (
+        {isPer100g && nutritionKnown ? (
           <View style={styles.card}>
             <Text style={styles.cardTitle}>Adjust Serving Size</Text>
             <Text style={styles.cardSub}>
@@ -217,7 +238,11 @@ export default function NutritionDetailsScreen() {
           <View style={styles.tableHeader}>
             <Text style={styles.cardTitle}>Nutrition Facts</Text>
             <Text style={styles.basisText}>
-              {isPer100g ? `Per ${servingGrams || 100}g` : 'Per logged serving'}
+              {!nutritionKnown
+                ? 'Nutrition unavailable'
+                : isPer100g
+                  ? `Per ${servingGrams || 100}g`
+                  : 'Per logged serving'}
             </Text>
           </View>
 
@@ -325,7 +350,16 @@ export default function NutritionDetailsScreen() {
           <Button
             title="Add to Meal"
             icon="restaurant-outline"
-            onPress={() => setMealModalOpen(true)}
+            onPress={() => {
+              if (!nutritionKnown) {
+                Alert.alert(
+                  'Nutrition Unavailable',
+                  'This item does not have nutrition data yet. Scan a barcode or log a manual meal with nutrition values instead.'
+                );
+                return;
+              }
+              setMealModalOpen(true);
+            }}
           />
         </View>
       </ScrollView>
@@ -336,6 +370,7 @@ export default function NutritionDetailsScreen() {
         onSubmit={handleAddToMeal}
         initialName={item.name || 'My Meal'}
         initialNutrition={displayedNutrition}
+        nutritionKnown={nutritionKnown}
         recognitionMethod={item.source === 'ai' ? 'ai' : 'manual'}
         image={isValidRemoteImage(item.image) && item.image.startsWith('http') ? item.image : null}
         loading={loggingMeal}

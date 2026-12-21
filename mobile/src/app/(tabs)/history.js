@@ -24,6 +24,7 @@ import { COLORS, RADIUS, SHADOWS } from '../../constants/theme';
 import {
   formatHistoryDate,
   getMealTypeLabel,
+  hasKnownNutrition,
 } from '../../utils/format';
 
 const FILTERS = [
@@ -116,7 +117,10 @@ export default function HistoryScreen() {
           barcode: item.scanType === 'barcode' ? item.inputValue : null,
           image: item.image || null,
           source: item.source || 'manual',
-          nutrition: item.nutrition || {},
+          nutritionKnown: hasKnownNutrition(item.nutrition, item.source),
+          nutrition: hasKnownNutrition(item.nutrition, item.source)
+            ? item.nutrition
+            : null,
           nutritionBasis:
             item.source === 'open_food_facts' ? 'per_100g' : 'per_serving',
           createdAt: item.createdAt,
@@ -217,9 +221,14 @@ export default function HistoryScreen() {
             const title = isMeal
               ? item.name
               : item.result?.name || 'Scanned Food';
+            const nutritionKnown = isMeal
+              ? true
+              : hasKnownNutrition(item.nutrition, item.source);
             const kcal = isMeal
               ? item.totalNutrition?.calories
-              : item.nutrition?.calories;
+              : nutritionKnown
+                ? item.nutrition?.calories
+                : null;
             const badgeText = isMeal
               ? getMealTypeLabel(item.mealType)
               : item.scanType === 'barcode'
@@ -230,6 +239,9 @@ export default function HistoryScreen() {
               <FoodListItem
                 title={title}
                 calories={kcal}
+                unavailableText={
+                  !nutritionKnown ? 'Nutrition unavailable' : undefined
+                }
                 meta={formatHistoryDate(item.createdAt)}
                 image={item.image}
                 icon={
@@ -259,7 +271,7 @@ export default function HistoryScreen() {
             />
           }
           ListFooterComponent={
-            hasMore && filter === 'all' ? (
+            hasMore ? (
               <Button
                 title="Load More"
                 variant="outline"

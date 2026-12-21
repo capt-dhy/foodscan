@@ -9,6 +9,7 @@ export default function FoodListItem({
   subtitle,
   meta,
   calories,
+  unavailableText,
   image,
   icon = 'nutrition-outline',
   badgeText,
@@ -56,6 +57,8 @@ export default function FoodListItem({
           </Text>
         ) : calories !== undefined && calories !== null ? (
           <Text style={styles.calories}>{formatCalories(calories)}</Text>
+        ) : unavailableText ? (
+          <Text style={styles.unavailable}>{unavailableText}</Text>
         ) : null}
         {meta ? (
           <Text numberOfLines={1} style={styles.meta}>
@@ -152,6 +155,12 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
     color: COLORS.primaryDark,
+    marginTop: 2,
+  },
+  unavailable: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: COLORS.textMuted,
     marginTop: 2,
   },
   meta: {

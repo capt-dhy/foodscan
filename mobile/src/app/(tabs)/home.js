@@ -35,6 +35,7 @@ import {
   getFirstName,
   getGreeting,
   getMealTypeLabel,
+  hasKnownNutrition,
   isSameDay,
   sumNutritionFromMeals,
 } from '../../utils/format';
@@ -118,7 +119,10 @@ export default function HomeScreen() {
           barcode: item.scanType === 'barcode' ? item.inputValue : null,
           image: item.image || null,
           source: item.source || 'manual',
-          nutrition: item.nutrition || {},
+          nutritionKnown: hasKnownNutrition(item.nutrition, item.source),
+          nutrition: hasKnownNutrition(item.nutrition, item.source)
+            ? item.nutrition
+            : null,
           nutritionBasis:
             item.source === 'open_food_facts' ? 'per_100g' : 'per_serving',
           createdAt: item.createdAt,
@@ -320,9 +324,14 @@ export default function HomeScreen() {
                 const title = isMeal
                   ? item.name
                   : item.result?.name || 'Scanned Food';
+                const nutritionKnown = isMeal
+                  ? true
+                  : hasKnownNutrition(item.nutrition, item.source);
                 const kcal = isMeal
                   ? item.totalNutrition?.calories
-                  : item.nutrition?.calories;
+                  : nutritionKnown
+                    ? item.nutrition?.calories
+                    : null;
                 const badge = isMeal
                   ? getMealTypeLabel(item.mealType)
                   : item.scanType === 'barcode'
@@ -334,6 +343,9 @@ export default function HomeScreen() {
                     key={`${item.recordType}-${item._id}`}
                     title={title}
                     calories={kcal}
+                    unavailableText={
+                      !nutritionKnown ? 'Nutrition unavailable' : undefined
+                    }
                     meta={formatHistoryDate(item.createdAt)}
                     image={item.image}
                     icon={

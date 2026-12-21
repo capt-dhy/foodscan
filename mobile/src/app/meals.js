@@ -16,7 +16,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../context/AuthContext';
-import { createMeal, deleteMeal, getUserMeals } from '../services/mealService';
+import {
+  createMeal,
+  deleteMeal,
+  getUserMeals,
+  updateMeal,
+} from '../services/mealService';
 import ScreenHeader from '../components/ScreenHeader';
 import FoodListItem from '../components/FoodListItem';
 import EmptyState from '../components/EmptyState';
@@ -37,7 +42,7 @@ import {
 } from '../utils/format';
 
 export default function MealsScreen() {
-  const { token, logout, triggerDashboardRefresh } = useAuth();
+  const { token, logout, handleUnauthorized, triggerDashboardRefresh } = useAuth();
   const [meals, setMeals] = useState([]);
   const [selectedType, setSelectedType] = useState('all');
   const [loading, setLoading] = useState(true);
@@ -47,6 +52,7 @@ export default function MealsScreen() {
   const [deleting, setDeleting] = useState(false);
 
   const [createOpen, setCreateOpen] = useState(false);
+  const [editingMeal, setEditingMeal] = useState(null);
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState({
     name: '',
@@ -117,7 +123,37 @@ export default function MealsScreen() {
     });
   };
 
-  const handleCreateMeal = async () => {
+  const openCreateModal = () => {
+    setEditingMeal(null);
+    setForm({
+      name: '',
+      mealType: 'lunch',
+      calories: '',
+      protein: '',
+      carbohydrates: '',
+      fat: '',
+    });
+    setFormError('');
+    setCreateOpen(true);
+  };
+
+  const openEditModal = (meal) => {
+    const n = meal?.totalNutrition || {};
+    setEditingMeal(meal);
+    setForm({
+      name: meal.name || '',
+      mealType: meal.mealType || 'lunch',
+      calories: n.calories !== undefined ? String(n.calories) : '',
+      protein: n.protein !== undefined ? String(n.protein) : '',
+      carbohydrates:
+        n.carbohydrates !== undefined ? String(n.carbohydrates) : '',
+      fat: n.fat !== undefined ? String(n.fat) : '',
+    });
+    setFormError('');
+    setCreateOpen(true);
+  };
+
+  const handleSaveMeal = async () => {
     const trimmed = form.name.trim();
     if (!trimmed) {
       setFormError('Please enter a meal name.');
@@ -134,28 +170,49 @@ export default function MealsScreen() {
     setCreating(true);
     setFormError('');
     try {
-      const res = await createMeal(token, {
-        name: trimmed,
-        mealType: form.mealType,
-        recognitionMethod: 'manual',
-        items: [
-          {
-            name: trimmed,
-            servingSize: { value: 1, unit: 'serving' },
-            nutrition,
+      if (editingMeal) {
+        const res = await updateMeal(token, editingMeal._id, {
+          name: trimmed,
+          mealType: form.mealType,
+          totalNutrition: {
+            ...(editingMeal.totalNutrition || {}),
+            ...nutrition,
           },
-        ],
-        totalNutrition: nutrition,
-      });
-
-      const created = res?.data;
-      if (created) {
-        setMeals((prev) => [created, ...prev]);
+        });
+        const updated = res?.data;
+        if (updated) {
+          setMeals((prev) =>
+            prev.map((m) => (m._id === editingMeal._id ? updated : m))
+          );
+        } else {
+          loadMeals(false);
+        }
       } else {
-        loadMeals(false);
+        const res = await createMeal(token, {
+          name: trimmed,
+          mealType: form.mealType,
+          recognitionMethod: 'manual',
+          items: [
+            {
+              name: trimmed,
+              servingSize: { value: 1, unit: 'serving' },
+              nutrition,
+            },
+          ],
+          totalNutrition: nutrition,
+        });
+
+        const created = res?.data;
+        if (created) {
+          setMeals((prev) => [created, ...prev]);
+        } else {
+          loadMeals(false);
+        }
       }
+
       triggerDashboardRefresh();
       setCreateOpen(false);
+      setEditingMeal(null);
       setForm({
         name: '',
         mealType: 'lunch',
@@ -165,7 +222,8 @@ export default function MealsScreen() {
         fat: '',
       });
     } catch (err) {
-      setFormError(err?.message || 'Unable to log meal.');
+      if (await handleUnauthorized(err)) return;
+      setFormError(err?.message || 'Unable to save meal.');
     } finally {
       setCreating(false);
     }
@@ -193,7 +251,7 @@ export default function MealsScreen() {
         title="My Meals"
         rightAction={
           <Pressable
-            onPress={() => setCreateOpen(true)}
+            onPress={openCreateModal}
             hitSlop={10}
             accessibilityLabel="Add manual meal"
             style={styles.addBtn}
@@ -309,7 +367,34 @@ export default function MealsScreen() {
                 item.items?.length > 1 ? `${item.items.length} items` : undefined
               }
               onPress={() => handleOpenMeal(item)}
-              onDelete={() => setDeleteTarget(item)}
+              rightContent={
+                <View style={styles.rowActions}>
+                  <Pressable
+                    onPress={() => openEditModal(item)}
+                    hitSlop={8}
+                    accessibilityLabel="Edit meal"
+                    style={styles.iconActionBtn}
+                  >
+                    <Ionicons
+                      name="create-outline"
+                      size={18}
+                      color={COLORS.primaryDark}
+                    />
+                  </Pressable>
+                  <Pressable
+                    onPress={() => setDeleteTarget(item)}
+                    hitSlop={8}
+                    accessibilityLabel="Delete meal"
+                    style={styles.iconActionBtn}
+                  >
+                    <Ionicons
+                      name="trash-outline"
+                      size={18}
+                      color={COLORS.textMuted}
+                    />
+                  </Pressable>
+                </View>
+              }
             />
           )}
           ListEmptyComponent={
@@ -318,7 +403,7 @@ export default function MealsScreen() {
               title="No meals logged yet"
               message="Log a meal manually with the + button above, or scan your plate with FoodScan."
               actionLabel="Log a Meal"
-              onAction={() => setCreateOpen(true)}
+              onAction={openCreateModal}
             />
           }
         />
@@ -345,7 +430,9 @@ export default function MealsScreen() {
             >
               <View style={styles.handle} />
               <View style={styles.modalHeader}>
-                <Text style={styles.modalTitle}>Log Manual Meal</Text>
+                <Text style={styles.modalTitle}>
+                  {editingMeal ? 'Edit Meal' : 'Log Manual Meal'}
+                </Text>
                 <Pressable onPress={() => setCreateOpen(false)} hitSlop={10}>
                   <Ionicons name="close" size={24} color={COLORS.textMuted} />
                 </Pressable>
@@ -437,10 +524,10 @@ export default function MealsScreen() {
                 </View>
 
                 <Button
-                  title="Save Meal"
+                  title={editingMeal ? 'Update Meal' : 'Save Meal'}
                   icon="checkmark-circle-outline"
                   loading={creating}
-                  onPress={handleCreateMeal}
+                  onPress={handleSaveMeal}
                   style={styles.saveBtn}
                 />
               </ScrollView>
@@ -623,5 +710,18 @@ const styles = StyleSheet.create({
   saveBtn: {
     marginTop: 6,
     marginBottom: 8,
+  },
+  rowActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  iconActionBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: COLORS.surfaceMuted,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

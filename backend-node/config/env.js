@@ -9,7 +9,12 @@ export const env = {
 
   jwtSecret: process.env.JWT_SECRET,
 
-  aiProvider: process.env.AI_PROVIDER || 'openrouter',
+  aiProvider: (
+    process.env.AI_PROVIDER ||
+    (process.env.GEMINI_API_KEY && !process.env.OPENROUTER_API_KEY
+      ? 'gemini'
+      : 'openrouter')
+  ).toLowerCase(),
   aiApiKey: process.env.OPENROUTER_API_KEY,
   aiModel:
     process.env.AI_MODEL || 'nvidia/nemotron-3.5-super-vl:free',

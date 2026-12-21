@@ -1,19 +1,12 @@
 import { z } from "zod";
 import { createOpenRouterChatCompletion } from "./openRouter.service.js";
-import { createGeminiChatCompletion } from "./gemini.service.js";
+import {
+  createGeminiChatCompletion,
+  createGeminiVisionCompletion
+} from "./gemini.service.js";
 import { env } from "../../config/env.js";
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
-
-async function createChatCompletion(options) {
-  if (env.aiProvider === "gemini") {
-    return createGeminiChatCompletion(options);
-  }
-  if (env.aiProvider === "openrouter") {
-    return createOpenRouterChatCompletion(options);
-  }
-  throw createError("The configured AI provider is not supported.", 500);
-}
 
 const recognitionResultSchema = z
   .object({
@@ -25,14 +18,20 @@ const recognitionResultSchema = z
         value: z.number().nonnegative().nullable(),
         unit: z.string().trim().min(1).nullable()
       })
-      .refine(
-        ({ value, unit }) => (value === null) === (unit === null)
-      ),
+      .refine(({ value, unit }) => (value === null) === (unit === null)),
     confidence: z.number().min(0).max(1),
     ingredients: z.array(z.string().trim().min(1)),
     recognitionNotes: z.string().trim().min(1)
   })
   .strict();
+
+const dishRecognitionSchema = z.object({
+  dishName: z.string().trim().min(1),
+  normalizedName: z.string().trim().min(1),
+  cuisine: z.string().trim().min(1).nullable(),
+  confidence: z.number().min(0).max(1),
+  alternatives: z.array(z.string().trim().min(1)).default([])
+}).strict();
 
 const imageSignatures = {
   "image/jpeg": (buffer) =>
@@ -54,22 +53,11 @@ const imageSignatures = {
 const systemPrompt = [
   "You identify the primary food in one uploaded image.",
   "Select the visually dominant or most prominent food as the primary item.",
-  "Do not assume the image contains only one food. Mention other clearly visible foods in recognitionNotes.",
+  "Do not assume the image contains only one food.",
   "Do not infer exact nutritional values or ingredients that cannot be visually identified.",
-  "List only ingredients or components that are clearly visible; otherwise return an empty ingredients array.",
-  "Estimate the visible serving size only when reasonably possible. Use a numeric value and a concise unit such as g, ml, or serving; use null for both value and unit when it cannot be estimated.",
-  "If the image is unclear, not food, or the food cannot be identified confidently, use name 'Unclear', category 'unknown', a low confidence score, explain why in description and recognitionNotes, and use null serving size with an empty ingredients array.",
-  "Keep the description concise and factual.",
-  "Return only a valid JSON object matching the requested fields. Do not use Markdown or code fences."
+  "If the image is unclear or not food, use name 'Unclear', category 'unknown', low confidence, and explain the issue.",
+  "Return only a valid JSON object matching the requested fields."
 ].join(" ");
-
-const dishRecognitionSchema = z.object({
-  dishName: z.string().trim().min(1),
-  normalizedName: z.string().trim().min(1),
-  cuisine: z.string().trim().min(1).nullable(),
-  confidence: z.number().min(0).max(1),
-  alternatives: z.array(z.string().trim().min(1)).default([])
-}).strict();
 
 const dishSystemPrompt = [
   "Identify the most likely prepared dish in one uploaded food image.",
@@ -78,9 +66,9 @@ const dishSystemPrompt = [
   "Use a normalizedName that is suitable for a recipe search.",
   "Set cuisine to a cuisine or region name when reasonably identifiable, otherwise null.",
   "Return alternatives only for plausible but uncertain identifications.",
-  "If the image is unclear or not clearly a prepared dish, use dishName 'Unclear', normalizedName 'unclear', cuisine null, a low confidence score, and alternatives [].",
+  "If unclear, use dishName 'Unclear', normalizedName 'unclear', cuisine null, low confidence, and alternatives [].",
   "Do not claim certainty for ambiguous images.",
-  "Return only valid JSON matching the requested fields. Do not use Markdown or code fences."
+  "Return only valid JSON."
 ].join(" ");
 
 const createError = (message, statusCode) => {
@@ -110,21 +98,14 @@ function validateImage(file) {
   if (!file) {
     throw createError("A food image is required.", 400);
   }
-
   if (!Buffer.isBuffer(file.buffer) || file.buffer.length === 0) {
     throw createError("The uploaded image is empty or invalid.", 400);
   }
-
   if (file.buffer.length > MAX_IMAGE_BYTES) {
     throw createError("The uploaded image must not exceed 8 MB.", 413);
   }
 
-  const validateSignature = Object.prototype.hasOwnProperty.call(
-    imageSignatures,
-    file.mimetype
-  )
-    ? imageSignatures[file.mimetype]
-    : null;
+  const validateSignature = imageSignatures[file.mimetype];
   if (!validateSignature || !validateSignature(file.buffer)) {
     throw createError(
       "Unsupported or invalid image format. Upload a JPEG, PNG, or WEBP image.",
@@ -137,31 +118,74 @@ export async function recognizeFood(file) {
   validateImage(file);
 
   const imageBase64 = file.buffer.toString("base64");
-  const content = await createChatCompletion({
-    maxTokens: 500,
-    messages: [
-      { role: "system", content: systemPrompt },
-      {
-        role: "user",
-        content: [
-          {
-            type: "text",
-            text: "Identify the primary food and return the requested structured result."
+  const userPrompt =
+    "Identify the primary food and return the requested structured result.";
+
+  let content;
+  if (env.aiProvider === "gemini") {
+    content = await createGeminiVisionCompletion({
+      systemPrompt,
+      userPrompt,
+      imageBase64,
+      mimeType: file.mimetype,
+      maxTokens: 600,
+      responseSchema: {
+        type: "OBJECT",
+        properties: {
+          name: { type: "STRING" },
+          description: { type: "STRING" },
+          category: { type: "STRING" },
+          estimatedServingSize: {
+            type: "OBJECT",
+            properties: {
+              value: { type: "NUMBER", nullable: true },
+              unit: { type: "STRING", nullable: true }
+            },
+            required: ["value", "unit"]
           },
-          {
-            type: "image_url",
-            image_url: {
-              url: `data:${file.mimetype};base64,${imageBase64}`,
-              detail: "high"
-            }
-          }
+          confidence: { type: "NUMBER" },
+          ingredients: {
+            type: "ARRAY",
+            items: { type: "STRING" }
+          },
+          recognitionNotes: { type: "STRING" }
+        },
+        required: [
+          "name",
+          "description",
+          "category",
+          "estimatedServingSize",
+          "confidence",
+          "ingredients",
+          "recognitionNotes"
         ]
       }
-    ]
-  });
+    });
+  } else if (env.aiProvider === "openrouter") {
+    content = await createOpenRouterChatCompletion({
+      maxTokens: 500,
+      messages: [
+        { role: "system", content: systemPrompt },
+        {
+          role: "user",
+          content: [
+            { type: "text", text: userPrompt },
+            {
+              type: "image_url",
+              image_url: {
+                url: `data:${file.mimetype};base64,${imageBase64}`,
+                detail: "high"
+              }
+            }
+          ]
+        }
+      ]
+    });
+  } else {
+    throw createError("The configured AI provider is not supported.", 500);
+  }
 
   const result = parseRecognitionJson(content);
-
   const validation = recognitionResultSchema.safeParse(result);
   if (!validation.success) {
     throw createError(
@@ -169,43 +193,77 @@ export async function recognizeFood(file) {
       502
     );
   }
-
   return validation.data;
 }
 
 export async function recognizeDish(file) {
   validateImage(file);
 
-  const content = await createChatCompletion({
-    maxTokens: 300,
-    messages: [
-      { role: "system", content: dishSystemPrompt },
-      {
-        role: "user",
-        content: [
-          {
-            type: "text",
-            text: "Identify the prepared dish and return only the structured dish identification."
-          },
-          {
-            type: "image_url",
-            image_url: {
-              url: `data:${file.mimetype};base64,${file.buffer.toString("base64")}`,
-              detail: "high"
-            }
+  const imageBase64 = file.buffer.toString("base64");
+  const userPrompt =
+    "Identify the prepared dish and return only the structured dish identification.";
+
+  let content;
+  if (env.aiProvider === "gemini") {
+    content = await createGeminiVisionCompletion({
+      systemPrompt: dishSystemPrompt,
+      userPrompt,
+      imageBase64,
+      mimeType: file.mimetype,
+      maxTokens: 300,
+      responseSchema: {
+        type: "OBJECT",
+        properties: {
+          dishName: { type: "STRING" },
+          normalizedName: { type: "STRING" },
+          cuisine: { type: "STRING", nullable: true },
+          confidence: { type: "NUMBER" },
+          alternatives: {
+            type: "ARRAY",
+            items: { type: "STRING" }
           }
+        },
+        required: [
+          "dishName",
+          "normalizedName",
+          "cuisine",
+          "confidence",
+          "alternatives"
         ]
       }
-    ]
-  });
-
-  const result = parseRecognitionJson(content);
-
-  const validation = dishRecognitionSchema.safeParse(result);
-  if (!validation.success) {
-    throw createError("Food recognition provider returned an invalid dish result.", 502);
+    });
+  } else if (env.aiProvider === "openrouter") {
+    content = await createOpenRouterChatCompletion({
+      maxTokens: 300,
+      messages: [
+        { role: "system", content: dishSystemPrompt },
+        {
+          role: "user",
+          content: [
+            { type: "text", text: userPrompt },
+            {
+              type: "image_url",
+              image_url: {
+                url: `data:${file.mimetype};base64,${imageBase64}`,
+                detail: "high"
+              }
+            }
+          ]
+        }
+      ]
+    });
+  } else {
+    throw createError("The configured AI provider is not supported.", 500);
   }
 
+  const result = parseRecognitionJson(content);
+  const validation = dishRecognitionSchema.safeParse(result);
+  if (!validation.success) {
+    throw createError(
+      "Food recognition provider returned an invalid dish result.",
+      502
+    );
+  }
   return validation.data;
 }
 

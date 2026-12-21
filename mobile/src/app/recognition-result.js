@@ -25,12 +25,14 @@ import {
   formatCalories,
   formatConfidence,
   formatGrams,
+  hasKnownNutrition,
   isValidRemoteImage,
+  parseManualNutrition,
   sanitizeNutritionObject,
 } from '../utils/format';
 
 export default function RecognitionResultScreen() {
-  const { token, triggerDashboardRefresh } = useAuth();
+  const { token, triggerDashboardRefresh, handleUnauthorized } = useAuth();
   const params = useLocalSearchParams();
 
   const parsed = useMemo(() => {
@@ -107,31 +109,47 @@ export default function RecognitionResultScreen() {
     return [];
   })();
 
+  const parsedManualNutrition = parseManualNutrition(manualNutrition);
+  const barcodeNutritionKnown = isBarcode
+    ? hasKnownNutrition(data.nutrition, 'open_food_facts')
+    : false;
+  const nutritionKnown = isBarcode
+    ? barcodeNutritionKnown
+    : Boolean(parsedManualNutrition);
+
   const activeNutrition = isBarcode
-    ? sanitizeNutritionObject(data.nutrition)
-    : sanitizeNutritionObject({
-        calories: Number(manualNutrition.calories) || 0,
-        protein: Number(manualNutrition.protein) || 0,
-        carbohydrates: Number(manualNutrition.carbohydrates) || 0,
-        fat: Number(manualNutrition.fat) || 0,
-      });
+    ? barcodeNutritionKnown
+      ? sanitizeNutritionObject(data.nutrition)
+      : null
+    : parsedManualNutrition;
+
+  const remoteImageUrl =
+    isValidRemoteImage(data.imageUrl || data.image || imageUri) &&
+    String(data.imageUrl || data.image || imageUri).startsWith('http')
+      ? data.imageUrl || data.image || imageUri
+      : null;
 
   const handleSaveFood = async () => {
     if (!token || savingFood || savedDone) return;
     setSavingFood(true);
     try {
-      await saveFoodItem(token, {
+      const payload = {
         foodType: isBarcode ? 'product' : isMeal ? 'meal' : 'food',
         name: title,
         brand: isBarcode ? data.brand || null : null,
-        image: isBarcode ? data.image || null : null,
+        image: remoteImageUrl,
         barcode: isBarcode ? data.barcode || null : null,
-        nutrition: activeNutrition,
         source: isBarcode ? 'open_food_facts' : 'ai',
-      });
+      };
+      if (nutritionKnown && activeNutrition) {
+        payload.nutrition = sanitizeNutritionObject(activeNutrition);
+      }
+
+      await saveFoodItem(token, payload);
       setSavedDone(true);
       Alert.alert('Saved!', `"${title}" was added to your Saved Foods.`);
     } catch (err) {
+      if (await handleUnauthorized(err)) return;
       Alert.alert(
         'Could not save',
         err?.message || 'Unable to save this food right now.'
@@ -152,6 +170,7 @@ export default function RecognitionResultScreen() {
         { text: 'View Dashboard', onPress: () => router.replace('/(tabs)/home') },
       ]);
     } catch (err) {
+      if (await handleUnauthorized(err)) return;
       Alert.alert('Error', err?.message || 'Unable to log meal.');
     } finally {
       setAddingMeal(false);
@@ -170,6 +189,7 @@ export default function RecognitionResultScreen() {
       ingredients: ingredientsList,
       allergens: isBarcode ? data.allergens || null : null,
       nutrition: activeNutrition,
+      nutritionKnown,
       nutritionBasis: isBarcode ? 'per_100g' : 'estimated_entry',
       items: isMeal ? data.items || [] : [],
       recognitionNotes: data.recognitionNotes || null,
@@ -187,15 +207,6 @@ export default function RecognitionResultScreen() {
         servingSize: {
           value: item.estimatedServingSize?.value || 1,
           unit: item.estimatedServingSize?.unit || 'serving',
-        },
-        nutrition: {
-          calories: 0,
-          protein: 0,
-          carbohydrates: 0,
-          fat: 0,
-          sugar: 0,
-          fiber: 0,
-          sodium: 0,
         },
       }))
     : [];
@@ -355,38 +366,40 @@ export default function RecognitionResultScreen() {
             </View>
           ) : null}
 
-          {isBarcode ||
-          showEstimateInputs ||
-          activeNutrition.calories > 0 ? (
+          {isBarcode || showEstimateInputs || nutritionKnown ? (
             <View style={styles.nutritionGrid}>
               <View style={styles.calorieBox}>
                 <Text style={styles.calLabel}>Calories</Text>
                 <Text style={styles.calValue}>
-                  {formatCalories(activeNutrition.calories)}
+                  {formatCalories(activeNutrition?.calories)}
                 </Text>
               </View>
               <View style={styles.macroList}>
                 <View style={styles.macroLine}>
                   <Text style={styles.macroName}>Protein</Text>
                   <Text style={styles.macroVal}>
-                    {formatGrams(activeNutrition.protein)}
+                    {formatGrams(activeNutrition?.protein)}
                   </Text>
                 </View>
                 <View style={styles.macroLine}>
                   <Text style={styles.macroName}>Carbs</Text>
                   <Text style={styles.macroVal}>
-                    {formatGrams(activeNutrition.carbohydrates)}
+                    {formatGrams(activeNutrition?.carbohydrates)}
                   </Text>
                 </View>
                 <View style={styles.macroLine}>
                   <Text style={styles.macroName}>Fat</Text>
                   <Text style={styles.macroVal}>
-                    {formatGrams(activeNutrition.fat)}
+                    {formatGrams(activeNutrition?.fat)}
                   </Text>
                 </View>
               </View>
             </View>
-          ) : null}
+          ) : (
+            <Text style={styles.unavailableText}>
+              Nutrition unavailable — enter your own estimate below or scan a barcode.
+            </Text>
+          )}
 
           {!isBarcode ? (
             <View style={styles.aiActions}>
@@ -481,7 +494,17 @@ export default function RecognitionResultScreen() {
           <Button
             title="Add to Meal"
             icon="restaurant-outline"
-            onPress={() => setMealModalOpen(true)}
+            onPress={() => {
+              if (!nutritionKnown) {
+                setShowEstimateInputs(true);
+                Alert.alert(
+                  'Nutrition Required',
+                  'AI recognition does not provide nutrition values. Please enter estimated nutrition (or 0 if zero-calorie) before logging this meal.'
+                );
+                return;
+              }
+              setMealModalOpen(true);
+            }}
             style={styles.addMealBtn}
           />
 
@@ -503,9 +526,12 @@ export default function RecognitionResultScreen() {
         initialName={title}
         initialItems={modalItems}
         initialMealType={isMeal ? data.mealType || 'lunch' : 'lunch'}
-        initialNutrition={activeNutrition}
+        initialNutrition={
+          activeNutrition ? sanitizeNutritionObject(activeNutrition) : null
+        }
+        nutritionKnown={nutritionKnown}
         recognitionMethod={isBarcode ? 'manual' : 'ai'}
-        image={isBarcode ? data.image || null : null}
+        image={remoteImageUrl}
         loading={addingMeal}
       />
     </SafeAreaView>
@@ -727,6 +753,12 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     color: COLORS.text,
+  },
+  unavailableText: {
+    fontSize: 13,
+    color: COLORS.textMuted,
+    fontWeight: '500',
+    paddingVertical: 6,
   },
   aiActions: {
     marginTop: 6,

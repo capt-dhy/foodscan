@@ -22,7 +22,7 @@ import { formatHistoryDate } from '../utils/format';
 import { COLORS, FEEDBACK_TYPES, RADIUS, SHADOWS } from '../constants/theme';
 
 export default function FeedbackScreen() {
-  const { token } = useAuth();
+  const { token, handleUnauthorized } = useAuth();
   const params = useLocalSearchParams();
 
   const [type, setType] = useState(
@@ -74,6 +74,7 @@ export default function FeedbackScreen() {
       );
       loadFeedback();
     } catch (err) {
+      if (await handleUnauthorized(err)) return;
       Alert.alert('Error', err?.message || 'Unable to submit feedback.');
     } finally {
       setSubmitting(false);

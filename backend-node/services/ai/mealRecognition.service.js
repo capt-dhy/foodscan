@@ -1,21 +1,10 @@
-
 import { z } from "zod";
 import { createOpenRouterChatCompletion } from "./openRouter.service.js";
-import { createGeminiChatCompletion } from "./gemini.service.js";
-import { parseRecognitionJson } from "./foodRecognition.service.js";
+import { createGeminiVisionCompletion } from "./gemini.service.js";
 import { env } from "../../config/env.js";
+import { parseRecognitionJson } from "./foodRecognition.service.js";
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
-
-async function createChatCompletion(options) {
-  if (env.aiProvider === "gemini") {
-    return createGeminiChatCompletion(options);
-  }
-  if (env.aiProvider === "openrouter") {
-    return createOpenRouterChatCompletion(options);
-  }
-  throw createError("The configured AI provider is not supported.", 500);
-}
 
 const nutritionItemSchema = z.object({
   name: z.string().trim().min(1),
@@ -51,7 +40,6 @@ const imageSignatures = {
     buffer[0] === 0xff &&
     buffer[1] === 0xd8 &&
     buffer[2] === 0xff,
-
   "image/png": (buffer) =>
     buffer.length >= 8 &&
     buffer.subarray(0, 8).equals(
@@ -60,7 +48,6 @@ const imageSignatures = {
         0x0d, 0x0a, 0x1a, 0x0a
       ])
     ),
-
   "image/webp": (buffer) =>
     buffer.length >= 12 &&
     buffer.toString("ascii", 0, 4) === "RIFF" &&
@@ -72,18 +59,14 @@ const systemPrompt = [
   "Analyze the entire uploaded meal image.",
   "Identify each clearly visible food component separately.",
   "Do not combine different foods into one item.",
-  "For example, identify rice, chicken, vegetables and sauce as separate items when visible.",
   "Estimate the serving size of each food independently.",
   "Use grams (g), milliliters (ml), or servings where appropriate.",
   "Use null for both serving value and unit when an estimate is not reliable.",
-  "Do not invent ingredients that cannot be visually identified.",
-  "Do not invent nutritional values or claim exact measurements.",
-  "Choose a meal name that describes the overall meal.",
-  "Select the most likely meal type based on the image, or use other if uncertain.",
+  "Do not invent ingredients or nutritional values.",
+  "Choose a meal name and meal type.",
   "Confidence must be between 0 and 1.",
-  "If the image is not food or is too unclear to identify, return one item named 'Unclear' with low confidence and explain the issue in recognitionNotes.",
-  "Return only a valid JSON object matching the requested schema.",
-  "Do not return Markdown or code fences."
+  "If the image is unclear, return one item named 'Unclear' with low confidence.",
+  "Return only a valid JSON object matching the requested schema."
 ].join(" ");
 
 const createError = (message, statusCode) => {
@@ -96,17 +79,14 @@ function validateImage(file) {
   if (!file) {
     throw createError("A meal image is required.", 400);
   }
-
   if (!Buffer.isBuffer(file.buffer) || file.buffer.length === 0) {
     throw createError("The uploaded image is empty or invalid.", 400);
   }
-
   if (file.buffer.length > MAX_IMAGE_BYTES) {
     throw createError("The uploaded image must not exceed 8 MB.", 413);
   }
 
   const validateSignature = imageSignatures[file.mimetype];
-
   if (!validateSignature || !validateSignature(file.buffer)) {
     throw createError(
       "Unsupported or invalid image format. Upload a JPEG, PNG, or WEBP image.",
@@ -119,35 +99,97 @@ export async function recognizeMeal(file) {
   validateImage(file);
 
   const imageBase64 = file.buffer.toString("base64");
+  const userPrompt =
+    "Identify every clearly visible food component in this meal and estimate their individual serving sizes.";
 
-  const content = await createChatCompletion({
-    maxTokens: 1200,
-    messages: [
-      {
-        role: "system",
-        content: systemPrompt
-      },
-      {
-        role: "user",
-        content: [
-          {
-            type: "text",
-            text: "Identify every clearly visible food component in this meal and estimate their individual serving sizes."
+  let content;
+  if (env.aiProvider === "gemini") {
+    content = await createGeminiVisionCompletion({
+      systemPrompt,
+      userPrompt,
+      imageBase64,
+      mimeType: file.mimetype,
+      maxTokens: 1200,
+      responseSchema: {
+        type: "OBJECT",
+        properties: {
+          mealName: { type: "STRING" },
+          description: { type: "STRING" },
+          mealType: {
+            type: "STRING",
+            enum: ["breakfast", "lunch", "dinner", "snack", "other"]
           },
-          {
-            type: "image_url",
-            image_url: {
-              url: `data:${file.mimetype};base64,${imageBase64}`,
-              detail: "high"
+          items: {
+            type: "ARRAY",
+            items: {
+              type: "OBJECT",
+              properties: {
+                name: { type: "STRING" },
+                description: { type: "STRING" },
+                estimatedServingSize: {
+                  type: "OBJECT",
+                  properties: {
+                    value: { type: "NUMBER", nullable: true },
+                    unit: { type: "STRING", nullable: true }
+                  },
+                  required: ["value", "unit"]
+                },
+                confidence: { type: "NUMBER" },
+                ingredients: {
+                  type: "ARRAY",
+                  items: { type: "STRING" }
+                }
+              },
+              required: [
+                "name",
+                "description",
+                "estimatedServingSize",
+                "confidence",
+                "ingredients"
+              ]
             }
-          }
+          },
+          confidence: { type: "NUMBER" },
+          recognitionNotes: { type: "STRING" }
+        },
+        required: [
+          "mealName",
+          "description",
+          "mealType",
+          "items",
+          "confidence",
+          "recognitionNotes"
         ]
       }
-    ]
-  });
+    });
+  } else if (env.aiProvider === "openrouter") {
+    content = await createOpenRouterChatCompletion({
+      maxTokens: 1200,
+      messages: [
+        { role: "system", content: systemPrompt },
+        {
+          role: "user",
+          content: [
+            { type: "text", text: userPrompt },
+            {
+              type: "image_url",
+              image_url: {
+                url: `data:${file.mimetype};base64,${imageBase64}`,
+                detail: "high"
+              }
+            }
+          ]
+        }
+      ]
+    });
+  } else {
+    throw createError(
+      "The configured AI provider is not supported.",
+      500
+    );
+  }
 
   const result = parseRecognitionJson(content, "Meal recognition");
-
   const validation = mealRecognitionSchema.safeParse(result);
 
   if (!validation.success) {
@@ -156,6 +198,5 @@ export async function recognizeMeal(file) {
       502
     );
   }
-
   return validation.data;
 }

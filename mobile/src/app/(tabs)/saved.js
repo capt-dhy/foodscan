@@ -22,7 +22,11 @@ import LoadingState from '../../components/LoadingState';
 import ConfirmModal from '../../components/ConfirmModal';
 import AddToMealModal from '../../components/AddToMealModal';
 import { COLORS, RADIUS, SHADOWS } from '../../constants/theme';
-import { formatCalories, getSourceMeta } from '../../utils/format';
+import {
+  formatCalories,
+  getSourceMeta,
+  hasKnownNutrition,
+} from '../../utils/format';
 
 export default function SavedFoodsScreen() {
   const { token, logout, triggerDashboardRefresh } = useAuth();
@@ -79,6 +83,7 @@ export default function SavedFoodsScreen() {
   }, [foods, query]);
 
   const handleOpenDetails = (food) => {
+    const nutritionKnown = hasKnownNutrition(food.nutrition, food.source);
     const payload = {
       kind: 'saved',
       id: food._id,
@@ -87,7 +92,8 @@ export default function SavedFoodsScreen() {
       image: food.image || null,
       barcode: food.barcode || null,
       source: food.source || 'manual',
-      nutrition: food.nutrition || {},
+      nutritionKnown,
+      nutrition: nutritionKnown ? food.nutrition : null,
       nutritionBasis:
         food.source === 'open_food_facts' ? 'per_100g' : 'per_serving',
       createdAt: food.createdAt,
@@ -175,9 +181,11 @@ export default function SavedFoodsScreen() {
           }
           renderItem={({ item }) => {
             const sourceMeta = getSourceMeta(item.source);
-            const subtitle = `${formatCalories(item.nutrition?.calories)}${
-              item.brand ? ` · ${item.brand}` : ''
-            }`;
+            const nutritionKnown = hasKnownNutrition(item.nutrition, item.source);
+            const calLabel = nutritionKnown
+              ? formatCalories(item.nutrition?.calories)
+              : 'Nutrition unavailable';
+            const subtitle = `${calLabel}${item.brand ? ` · ${item.brand}` : ''}`;
 
             return (
               <FoodListItem
@@ -251,7 +259,16 @@ export default function SavedFoodsScreen() {
         onClose={() => setMealTarget(null)}
         onSubmit={handleAddToMeal}
         initialName={mealTarget?.name || 'My Meal'}
-        initialNutrition={mealTarget?.nutrition || {}}
+        initialNutrition={
+          mealTarget && hasKnownNutrition(mealTarget.nutrition, mealTarget.source)
+            ? mealTarget.nutrition
+            : null
+        }
+        nutritionKnown={
+          mealTarget
+            ? hasKnownNutrition(mealTarget.nutrition, mealTarget.source)
+            : true
+        }
         recognitionMethod={mealTarget?.source === 'ai' ? 'ai' : 'manual'}
         image={mealTarget?.image || null}
         loading={addingMeal}

@@ -119,7 +119,6 @@ export async function recognizeFood(file) {
     "Identify the primary food and return the requested structured result.";
 
   const content = await createGeminiVisionCompletion({
-    content = await createGeminiVisionCompletion({
       systemPrompt,
       userPrompt,
       imageBase64,
@@ -158,8 +157,6 @@ export async function recognizeFood(file) {
       }
     });
 
-  });
-
   const result = parseRecognitionJson(content);
   const validation = recognitionResultSchema.safeParse(result);
   if (!validation.success) {
@@ -179,7 +176,6 @@ export async function recognizeDish(file) {
     "Identify the prepared dish and return only the structured dish identification.";
 
   const content = await createGeminiVisionCompletion({
-    content = await createGeminiVisionCompletion({
       systemPrompt: dishSystemPrompt,
       userPrompt,
       imageBase64,
@@ -206,8 +202,6 @@ export async function recognizeDish(file) {
         ]
       }
     });
-
-  });
 
   const result = parseRecognitionJson(content);
   const validation = dishRecognitionSchema.safeParse(result);

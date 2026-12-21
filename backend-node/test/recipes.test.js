@@ -208,3 +208,44 @@ test("provider detail lookup returns not found for an unknown meal", async () =>
     (error) => error.statusCode === 404
   );
 });
+
+
+test("West African cuisine includes Nigerian and Ghanaian provider areas", async () => {
+  const client = {
+    get: async () => ({
+      data: { meals: [
+        { idMeal: "1", strMeal: "Nigerian Jollof", strArea: "Nigerian" },
+        { idMeal: "2", strMeal: "Ghana Jollof", strArea: "Ghanaian" },
+        { idMeal: "3", strMeal: "Moroccan Tagine", strArea: "Moroccan" }
+      ] }
+    })
+  };
+  const recipes = await searchRecipes("jollof", "West African", client);
+  assert.deepEqual(recipes.map((recipe) => recipe.id), ["themealdb:1", "themealdb:2"]);
+});
+
+test("specific Nigerian cuisine still matches Nigerian recipes", async () => {
+  const client = {
+    get: async () => ({
+      data: { meals: [
+        { idMeal: "1", strMeal: "Jollof", strArea: "Nigerian" },
+        { idMeal: "2", strMeal: "Jollof", strArea: "Ghanaian" }
+      ] }
+    })
+  };
+  const recipes = await searchRecipes("jollof", "Nigerian", client);
+  assert.deepEqual(recipes.map((recipe) => recipe.id), ["themealdb:1"]);
+});
+
+test("cuisine filters retain recipes without provider cuisine metadata", async () => {
+  const client = {
+    get: async () => ({
+      data: { meals: [
+        { idMeal: "1", strMeal: "Jollof", strArea: "Nigerian" },
+        { idMeal: "2", strMeal: "Jollof" }
+      ] }
+    })
+  };
+  const recipes = await searchRecipes("jollof", "West African", client);
+  assert.deepEqual(recipes.map((recipe) => recipe.id), ["themealdb:1", "themealdb:2"]);
+});

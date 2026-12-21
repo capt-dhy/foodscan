@@ -13,6 +13,11 @@ export const env = {
   aiApiKey: process.env.OPENROUTER_API_KEY,
   aiModel:
     process.env.AI_MODEL || 'nvidia/nemotron-3.5-super-vl:free',
+  geminiApiKey: process.env.GEMINI_API_KEY,
+  geminiModel: process.env.GEMINI_MODEL || 'gemini-2.0-flash',
+
+  recipeProvider: process.env.RECIPE_PROVIDER || 'themealdb',
+  theMealDbApiKey: process.env.THEMEALDB_API_KEY,
 
   cloudinaryCloudName: process.env.CLOUDINARY_CLOUD_NAME,
   cloudinaryApiKey: process.env.CLOUDINARY_API_KEY,

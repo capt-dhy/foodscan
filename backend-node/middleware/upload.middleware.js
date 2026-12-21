@@ -37,6 +37,10 @@ const uploadSingleImage = upload.single("image");
 export const uploadImage = (req, res, next) => {
   uploadSingleImage(req, res, (error) => {
     if (error) {
+      if (error.code === "LIMIT_FILE_SIZE") {
+        error.statusCode = 413;
+        error.message = "The uploaded image must not exceed 8 MB.";
+      }
       next(error);
       return;
     }

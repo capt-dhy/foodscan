@@ -1,0 +1,53 @@
+import * as recipesService from "./recipes.service.js";
+import { recipeSearchSchema } from "./recipes.validator.js";
+
+export const discoverRecipes = async (req, res, next) => {
+  try {
+    if (!req.file) {
+      const error = new Error("Food image is required.");
+      error.statusCode = 400;
+      throw error;
+    }
+
+    const data = await recipesService.discoverRecipes(req.file);
+    res.status(200).json({
+      success: true,
+      message: "Recipe discovery completed.",
+      data
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const searchRecipes = async (req, res, next) => {
+  try {
+    const validation = recipeSearchSchema.safeParse(req.query);
+    if (!validation.success) {
+      throw validation.error;
+    }
+
+    const data = await recipesService.searchRecipes(
+      validation.data.q,
+      validation.data.cuisine
+    );
+    res.status(200).json({
+      success: true,
+      data
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getRecipe = async (req, res, next) => {
+  try {
+    const recipe = await recipesService.getRecipe(req.params.id);
+    res.status(200).json({
+      success: true,
+      data: recipe
+    });
+  } catch (error) {
+    next(error);
+  }
+};

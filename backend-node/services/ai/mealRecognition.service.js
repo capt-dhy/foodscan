@@ -1,9 +1,21 @@
 
 import { z } from "zod";
 import { createOpenRouterChatCompletion } from "./openRouter.service.js";
+import { createGeminiChatCompletion } from "./gemini.service.js";
+import { parseRecognitionJson } from "./foodRecognition.service.js";
 import { env } from "../../config/env.js";
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+
+async function createChatCompletion(options) {
+  if (env.aiProvider === "gemini") {
+    return createGeminiChatCompletion(options);
+  }
+  if (env.aiProvider === "openrouter") {
+    return createOpenRouterChatCompletion(options);
+  }
+  throw createError("The configured AI provider is not supported.", 500);
+}
 
 const nutritionItemSchema = z.object({
   name: z.string().trim().min(1),
@@ -106,18 +118,9 @@ function validateImage(file) {
 export async function recognizeMeal(file) {
   validateImage(file);
 
-  if (
-    env.aiProvider !== "openrouter"
-  ) {
-    throw createError(
-      "The configured AI provider is not supported.",
-      500
-    );
-  }
-
   const imageBase64 = file.buffer.toString("base64");
 
-  const content = await createOpenRouterChatCompletion({
+  const content = await createChatCompletion({
     maxTokens: 1200,
     messages: [
       {
@@ -143,16 +146,7 @@ export async function recognizeMeal(file) {
     ]
   });
 
-  let result;
-
-  try {
-    result = JSON.parse(content);
-  } catch {
-    throw createError(
-      "Meal recognition provider returned invalid JSON.",
-      502
-    );
-  }
+  const result = parseRecognitionJson(content, "Meal recognition");
 
   const validation = mealRecognitionSchema.safeParse(result);
 

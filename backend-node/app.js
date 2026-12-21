@@ -16,6 +16,7 @@ import mealRoutes from "./modules/meals/meal.routes.js";
 import historyRoutes from "./modules/history/history.routes.js";
 import savedFoodRoutes from "./modules/saved-foods/savedFood.routes.js";
 import feedbackRoutes from "./modules/feedback/feedback.routes.js";
+import recipesRoutes from "./modules/recipes/recipes.routes.js";
 
 const app = express();
 
@@ -54,6 +55,20 @@ app.use(
   })
 );
 
+app.use(
+  "/api/recipes",
+  rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 60,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+      success: false,
+      message: "Too many recipe requests. Please try again later."
+    }
+  })
+);
+
 app.get("/api/health", (req, res) => {
   res.json({
     success: true,
@@ -71,6 +86,7 @@ app.use("/api/meals", mealRoutes);
 app.use("/api/history", historyRoutes);
 app.use("/api/saved-foods", savedFoodRoutes);
 app.use("/api/feedback", feedbackRoutes);
+app.use("/api/recipes", recipesRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

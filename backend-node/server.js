@@ -9,6 +9,28 @@ async function startServer() {
     throw new Error("JWT_SECRET is required.");
   }
 
+  if (env.nodeEnv === "production") {
+    if (env.mongoUri === "mongodb://127.0.0.1:27017/foodscan") {
+      throw new Error("MONGODB_URI must be configured in production.");
+    }
+
+    if (env.aiProvider === "gemini" && !env.geminiApiKey) {
+      throw new Error("GEMINI_API_KEY is required in production.");
+    }
+
+    if (env.aiProvider === "openrouter" && !env.aiApiKey) {
+      throw new Error("OPENROUTER_API_KEY is required in production.");
+    }
+
+    if (!["gemini", "openrouter"].includes(env.aiProvider)) {
+      throw new Error("AI_PROVIDER must be gemini or openrouter.");
+    }
+
+    if (env.recipeProvider === "themealdb" && !env.theMealDbApiKey) {
+      throw new Error("THEMEALDB_API_KEY is required in production.");
+    }
+  }
+
   await connectDB();
 
   await new Promise((resolve, reject) => {

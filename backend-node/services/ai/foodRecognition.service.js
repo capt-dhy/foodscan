@@ -1,8 +1,19 @@
 import { z } from "zod";
 import { createOpenRouterChatCompletion } from "./openRouter.service.js";
+import { createGeminiChatCompletion } from "./gemini.service.js";
 import { env } from "../../config/env.js";
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+
+async function createChatCompletion(options) {
+  if (env.aiProvider === "gemini") {
+    return createGeminiChatCompletion(options);
+  }
+  if (env.aiProvider === "openrouter") {
+    return createOpenRouterChatCompletion(options);
+  }
+  throw createError("The configured AI provider is not supported.", 500);
+}
 
 const recognitionResultSchema = z
   .object({
@@ -52,11 +63,48 @@ const systemPrompt = [
   "Return only a valid JSON object matching the requested fields. Do not use Markdown or code fences."
 ].join(" ");
 
+const dishRecognitionSchema = z.object({
+  dishName: z.string().trim().min(1),
+  normalizedName: z.string().trim().min(1),
+  cuisine: z.string().trim().min(1).nullable(),
+  confidence: z.number().min(0).max(1),
+  alternatives: z.array(z.string().trim().min(1)).default([])
+}).strict();
+
+const dishSystemPrompt = [
+  "Identify the most likely prepared dish in one uploaded food image.",
+  "Support Nigerian and other African dish names precisely.",
+  "Do not provide nutrition estimates or ingredients as recipe facts.",
+  "Use a normalizedName that is suitable for a recipe search.",
+  "Set cuisine to a cuisine or region name when reasonably identifiable, otherwise null.",
+  "Return alternatives only for plausible but uncertain identifications.",
+  "If the image is unclear or not clearly a prepared dish, use dishName 'Unclear', normalizedName 'unclear', cuisine null, a low confidence score, and alternatives [].",
+  "Do not claim certainty for ambiguous images.",
+  "Return only valid JSON matching the requested fields. Do not use Markdown or code fences."
+].join(" ");
+
 const createError = (message, statusCode) => {
   const error = new Error(message);
   error.statusCode = statusCode;
   return error;
 };
+
+export function parseRecognitionJson(content, providerName = "Food recognition") {
+  if (typeof content !== "string") {
+    throw createError(`${providerName} provider returned invalid JSON.`, 502);
+  }
+
+  const cleaned = content
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/i, "")
+    .trim();
+
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    throw createError(`${providerName} provider returned invalid JSON.`, 502);
+  }
+}
 
 function validateImage(file) {
   if (!file) {
@@ -88,12 +136,8 @@ function validateImage(file) {
 export async function recognizeFood(file) {
   validateImage(file);
 
-  if (env.aiProvider !== "openrouter") {
-    throw createError("The configured AI provider is not supported.", 500);
-  }
-
   const imageBase64 = file.buffer.toString("base64");
-  const content = await createOpenRouterChatCompletion({
+  const content = await createChatCompletion({
     maxTokens: 500,
     messages: [
       { role: "system", content: systemPrompt },
@@ -116,15 +160,7 @@ export async function recognizeFood(file) {
     ]
   });
 
-  let result;
-  try {
-    result = JSON.parse(content);
-  } catch {
-    throw createError(
-      "Food recognition provider returned invalid JSON.",
-      502
-    );
-  }
+  const result = parseRecognitionJson(content);
 
   const validation = recognitionResultSchema.safeParse(result);
   if (!validation.success) {
@@ -135,4 +171,44 @@ export async function recognizeFood(file) {
   }
 
   return validation.data;
+}
+
+export async function recognizeDish(file) {
+  validateImage(file);
+
+  const content = await createChatCompletion({
+    maxTokens: 300,
+    messages: [
+      { role: "system", content: dishSystemPrompt },
+      {
+        role: "user",
+        content: [
+          {
+            type: "text",
+            text: "Identify the prepared dish and return only the structured dish identification."
+          },
+          {
+            type: "image_url",
+            image_url: {
+              url: `data:${file.mimetype};base64,${file.buffer.toString("base64")}`,
+              detail: "high"
+            }
+          }
+        ]
+      }
+    ]
+  });
+
+  const result = parseRecognitionJson(content);
+
+  const validation = dishRecognitionSchema.safeParse(result);
+  if (!validation.success) {
+    throw createError("Food recognition provider returned an invalid dish result.", 502);
+  }
+
+  return validation.data;
+}
+
+export function normalizeDishRecognition(value) {
+  return dishRecognitionSchema.safeParse(value);
 }

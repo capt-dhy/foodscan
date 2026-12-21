@@ -1,7 +1,5 @@
 import { z } from "zod";
-import { createOpenRouterChatCompletion } from "./openRouter.service.js";
 import { createGeminiVisionCompletion } from "./gemini.service.js";
-import { env } from "../../config/env.js";
 import { parseRecognitionJson } from "./foodRecognition.service.js";
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
@@ -102,8 +100,7 @@ export async function recognizeMeal(file) {
   const userPrompt =
     "Identify every clearly visible food component in this meal and estimate their individual serving sizes.";
 
-  let content;
-  if (env.aiProvider === "gemini") {
+  const content = await createGeminiVisionCompletion({
     content = await createGeminiVisionCompletion({
       systemPrompt,
       userPrompt,
@@ -162,32 +159,8 @@ export async function recognizeMeal(file) {
         ]
       }
     });
-  } else if (env.aiProvider === "openrouter") {
-    content = await createOpenRouterChatCompletion({
-      maxTokens: 1200,
-      messages: [
-        { role: "system", content: systemPrompt },
-        {
-          role: "user",
-          content: [
-            { type: "text", text: userPrompt },
-            {
-              type: "image_url",
-              image_url: {
-                url: `data:${file.mimetype};base64,${imageBase64}`,
-                detail: "high"
-              }
-            }
-          ]
-        }
-      ]
-    });
-  } else {
-    throw createError(
-      "The configured AI provider is not supported.",
-      500
-    );
-  }
+
+  });
 
   const result = parseRecognitionJson(content, "Meal recognition");
   const validation = mealRecognitionSchema.safeParse(result);

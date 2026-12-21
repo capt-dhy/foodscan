@@ -1,10 +1,7 @@
 import { z } from "zod";
-import { createOpenRouterChatCompletion } from "./openRouter.service.js";
 import {
-  createGeminiChatCompletion,
   createGeminiVisionCompletion
 } from "./gemini.service.js";
-import { env } from "../../config/env.js";
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 
@@ -121,8 +118,7 @@ export async function recognizeFood(file) {
   const userPrompt =
     "Identify the primary food and return the requested structured result.";
 
-  let content;
-  if (env.aiProvider === "gemini") {
+  const content = await createGeminiVisionCompletion({
     content = await createGeminiVisionCompletion({
       systemPrompt,
       userPrompt,
@@ -161,29 +157,8 @@ export async function recognizeFood(file) {
         ]
       }
     });
-  } else if (env.aiProvider === "openrouter") {
-    content = await createOpenRouterChatCompletion({
-      maxTokens: 500,
-      messages: [
-        { role: "system", content: systemPrompt },
-        {
-          role: "user",
-          content: [
-            { type: "text", text: userPrompt },
-            {
-              type: "image_url",
-              image_url: {
-                url: `data:${file.mimetype};base64,${imageBase64}`,
-                detail: "high"
-              }
-            }
-          ]
-        }
-      ]
-    });
-  } else {
-    throw createError("The configured AI provider is not supported.", 500);
-  }
+
+  });
 
   const result = parseRecognitionJson(content);
   const validation = recognitionResultSchema.safeParse(result);
@@ -203,8 +178,7 @@ export async function recognizeDish(file) {
   const userPrompt =
     "Identify the prepared dish and return only the structured dish identification.";
 
-  let content;
-  if (env.aiProvider === "gemini") {
+  const content = await createGeminiVisionCompletion({
     content = await createGeminiVisionCompletion({
       systemPrompt: dishSystemPrompt,
       userPrompt,
@@ -232,29 +206,8 @@ export async function recognizeDish(file) {
         ]
       }
     });
-  } else if (env.aiProvider === "openrouter") {
-    content = await createOpenRouterChatCompletion({
-      maxTokens: 300,
-      messages: [
-        { role: "system", content: dishSystemPrompt },
-        {
-          role: "user",
-          content: [
-            { type: "text", text: userPrompt },
-            {
-              type: "image_url",
-              image_url: {
-                url: `data:${file.mimetype};base64,${imageBase64}`,
-                detail: "high"
-              }
-            }
-          ]
-        }
-      ]
-    });
-  } else {
-    throw createError("The configured AI provider is not supported.", 500);
-  }
+
+  });
 
   const result = parseRecognitionJson(content);
   const validation = dishRecognitionSchema.safeParse(result);

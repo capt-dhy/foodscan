@@ -1,5 +1,6 @@
 import { recognizeDish } from "../../services/ai/foodRecognition.service.js";
 import * as recipeSearch from "../../services/recipes/recipeSearch.service.js";
+import { buildSearchIntent } from "../../services/recipes/intent.service.js";
 
 const MINIMUM_RECIPE_DISCOVERY_CONFIDENCE = 0.6;
 
@@ -25,9 +26,15 @@ export async function discoverRecipes(file) {
   let recipes = [];
 
   if (shouldSearchForRecipes(identification)) {
+    const intent = buildSearchIntent({
+      query: identification.normalizedName,
+      cuisine: identification.cuisine || "",
+      searchType: "discover",
+    });
     recipes = await recipeSearch.searchRecipes(
-      identification.normalizedName,
-      identification.cuisine
+      intent.query,
+      intent.cuisine,
+      { country: intent.country, intent }
     );
   }
 
@@ -38,8 +45,8 @@ export async function discoverRecipes(file) {
   };
 }
 
-export async function searchRecipes(query, cuisine) {
-  const recipes = await recipeSearch.searchRecipes(query, cuisine);
+export async function searchRecipes(query, cuisine, options = {}) {
+  const recipes = await recipeSearch.searchRecipes(query, cuisine, options);
   return { recipes, total: recipes.length };
 }
 
@@ -53,4 +60,8 @@ export async function getRecipe(id) {
 
 export async function getRecipeFeed({ cuisines = [], limit = 12 } = {}) {
   return recipeSearch.getRecipeFeed({ cuisines, limit });
+}
+
+export function getProviders() {
+  return recipeSearch.getProvidersInfo();
 }

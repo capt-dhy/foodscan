@@ -6,12 +6,14 @@ import {
   searchRecipes,
   getFeaturedRecipe,
   getRecipe,
-  getRecipeFeed
+  getRecipeFeed,
+  getProviders
 } from "./recipes.controller.js";
 
 const router = Router();
 router.use(protect);
 router.post("/discover", uploadImage, discoverRecipes);
+router.get("/providers", getProviders);
 router.get("/featured", getFeaturedRecipe);
 router.get("/feed", getRecipeFeed);
 router.get("/search", searchRecipes);

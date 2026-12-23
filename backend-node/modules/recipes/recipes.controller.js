@@ -43,11 +43,30 @@ export const searchRecipes = async (req, res, next) => {
 
     const data = await recipesService.searchRecipes(
       validation.data.q,
-      validation.data.cuisine
+      validation.data.cuisine,
+      {
+        country: validation.data.country,
+        diet: validation.data.diet
+      }
     );
     res.status(200).json({
       success: true,
       data
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getProviders = async (req, res, next) => {
+  try {
+    const providers = recipesService.getProviders();
+    res.status(200).json({
+      success: true,
+      data: {
+        providers,
+        total: providers.length
+      }
     });
   } catch (error) {
     next(error);

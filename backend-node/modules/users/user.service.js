@@ -21,7 +21,7 @@ export const getUserById = async (userId) => {
 
 // Update user profile
 export const updateUser = async (userId, data) => {
-  const allowedFields = ["name", "email", "profileImage"];
+  const allowedFields = ["name", "email", "profileImage", "cuisinePreferences"];
   const updates = {};
 
   for (const field of allowedFields) {

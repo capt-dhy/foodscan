@@ -31,6 +31,11 @@ const userSchema = new mongoose.Schema(
       default: null
     },
 
+    cuisinePreferences: {
+      type: [String],
+      default: []
+    },
+
     role: {
       type: String,
       enum: ["user", "admin"],

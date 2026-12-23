@@ -31,7 +31,8 @@ export const updateProfileSchema = z
   .object({
     name: nameSchema.optional(),
     email: emailSchema.optional(),
-    profileImage: z.string().trim().nullable().optional()
+    profileImage: z.string().trim().nullable().optional(),
+    cuisinePreferences: z.array(z.string().trim().min(1).max(50)).max(15).optional()
   })
   .refine(
     (profile) => Object.values(profile).some((value) => value !== undefined),

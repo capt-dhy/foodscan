@@ -17,6 +17,7 @@ import historyRoutes from "./modules/history/history.routes.js";
 import savedFoodRoutes from "./modules/saved-foods/savedFood.routes.js";
 import feedbackRoutes from "./modules/feedback/feedback.routes.js";
 import recipesRoutes from "./modules/recipes/recipes.routes.js";
+import savedRecipesRoutes from "./modules/saved-recipes/savedRecipe.routes.js";
 
 const app = express();
 
@@ -87,6 +88,7 @@ app.use("/api/history", historyRoutes);
 app.use("/api/saved-foods", savedFoodRoutes);
 app.use("/api/feedback", feedbackRoutes);
 app.use("/api/recipes", recipesRoutes);
+app.use("/api/saved-recipes", savedRecipesRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

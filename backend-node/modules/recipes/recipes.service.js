@@ -50,3 +50,7 @@ export async function getFeaturedRecipe() {
 export async function getRecipe(id) {
   return recipeSearch.getRecipe(id);
 }
+
+export async function getRecipeFeed({ cuisines = [], limit = 12 } = {}) {
+  return recipeSearch.getRecipeFeed({ cuisines, limit });
+}

@@ -230,7 +230,15 @@ export async function searchRecipes(query, cuisine, clientOverride) {
   }
 
   const response = await requestProvider(client, "/search.php", { s: searchName });
-  const meals = Array.isArray(response.data?.meals) ? response.data.meals : [];
+  let meals = Array.isArray(response.data?.meals) ? response.data.meals : [];
+  if (meals.length === 0) {
+    const areaMeals = await getMealsByArea(searchName, 12, client);
+    if (areaMeals.length) return cuisine
+      ? areaMeals.filter((recipe) => matchesCuisine(recipe.cuisine, cuisine))
+      : areaMeals;
+    const categoryMeals = await getMealsByCategory(searchName, 12, client);
+    if (categoryMeals.length) meals = categoryMeals;
+  }
   const normalized = meals
     .map(normalizeMeal)
     .filter(Boolean);
@@ -258,6 +266,73 @@ export async function getRandomRecipe(clientOverride) {
     throw createError("Recipe provider returned no featured recipe.", 502);
   }
   return recipe;
+}
+
+const DEFAULT_FEED_AREAS = ["Nigerian", "Ghanaian", "Kenyan", "Moroccan", "Japanese", "Italian", "Mexican", "British", "American", "Indian"];
+
+function uniqueById(recipes, limit = Infinity) {
+  const seen = new Set();
+  return recipes.filter((recipe) => {
+    if (!recipe?.id || seen.has(recipe.id) || seen.size >= limit) return false;
+    seen.add(recipe.id);
+    return true;
+  });
+}
+
+async function hydrateMeals(meals, limit, client) {
+  const candidateIds = uniqueById(meals.filter((meal) => meal?.idMeal).map((meal) => ({ id: `themealdb:${meal.idMeal}` }))).slice(0, limit);
+  const recipes = await Promise.all(candidateIds.map(({ id }) => getRecipe(id, client).catch(() => null)));
+  return uniqueById(recipes.filter(Boolean), limit);
+}
+
+function cuisineAreaTerms(area) {
+  const normalized = String(area || "").trim();
+  const aliases = CUISINE_ALIASES[normalized.toLowerCase()];
+  return (aliases?.length ? aliases : [normalized])
+    .map((term) => term.replace(/\b\w/g, (letter) => letter.toUpperCase()));
+}
+
+export async function getMealsByArea(area, limit = 12, clientOverride) {
+  const client = clientOverride || createClient();
+  const requestedArea = String(area || "").trim();
+  if (!requestedArea) return [];
+  const meals = [];
+
+  for (const areaTerm of cuisineAreaTerms(requestedArea)) {
+    const response = await requestProvider(client, "/filter.php", { a: areaTerm });
+    meals.push(...(Array.isArray(response.data?.meals) ? response.data.meals : []));
+    if (uniqueById(meals.map((meal) => ({ id: meal.idMeal }))).length >= limit) break;
+  }
+
+  if (!meals.length) {
+    const response = await requestProvider(client, "/search.php", { s: requestedArea });
+    meals.push(...(Array.isArray(response.data?.meals) ? response.data.meals : []));
+  }
+
+  const recipes = await hydrateMeals(meals, limit, client);
+  return requestedArea.toLowerCase() === "nigerian"
+    ? recipes.filter((recipe) => matchesCuisine(recipe.cuisine, "Nigerian"))
+    : recipes;
+}
+
+export async function getMealsByCategory(category, limit = 12, clientOverride) {
+  const client = clientOverride || createClient();
+  if (!String(category || "").trim()) return [];
+  const response = await requestProvider(client, "/filter.php", { c: String(category).trim() });
+  const meals = Array.isArray(response.data?.meals) ? response.data.meals : [];
+  return hydrateMeals(meals, limit, client);
+}
+
+export async function getRecipeFeed({ cuisines = [], limit = 12 } = {}, clientOverride) {
+  const client = clientOverride || createClient();
+  const safeLimit = Math.max(1, Math.min(30, Number(limit) || 12));
+  const requested = Array.isArray(cuisines) ? cuisines.map((item) => String(item).trim()).filter(Boolean) : [];
+  const feed = [];
+  for (const area of requested.length ? requested : DEFAULT_FEED_AREAS) {
+    if (feed.length >= safeLimit) break;
+    feed.push(...await getMealsByArea(area, safeLimit - feed.length, client));
+  }
+  return uniqueById(feed, safeLimit);
 }
 
 export async function getRecipe(providerId, clientOverride) {

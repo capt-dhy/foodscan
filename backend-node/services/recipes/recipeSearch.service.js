@@ -27,3 +27,8 @@ export async function getRecipe(id) {
   const provider = getRecipeProvider();
   return provider.getRecipe(id);
 }
+
+export async function getRecipeFeed(options) {
+  const provider = getRecipeProvider();
+  return provider.getRecipeFeed(options);
+}

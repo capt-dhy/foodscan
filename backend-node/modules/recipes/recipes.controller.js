@@ -1,5 +1,19 @@
 import * as recipesService from "./recipes.service.js";
-import { recipeSearchSchema } from "./recipes.validator.js";
+import { recipeFeedSchema, recipeSearchSchema } from "./recipes.validator.js";
+
+export const getRecipeFeed = async (req, res, next) => {
+  try {
+    const validation = recipeFeedSchema.safeParse(req.query);
+    if (!validation.success) throw validation.error;
+    const cuisines = validation.data.cuisines
+      ? validation.data.cuisines.split(",").map((value) => value.trim()).filter(Boolean)
+      : [];
+    const recipes = await recipesService.getRecipeFeed({ cuisines, limit: validation.data.limit });
+    res.status(200).json({ success: true, data: { recipes, total: recipes.length } });
+  } catch (error) {
+    next(error);
+  }
+};
 
 export const discoverRecipes = async (req, res, next) => {
   try {

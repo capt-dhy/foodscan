@@ -49,7 +49,8 @@ export const registerUser = async ({ name, email, password }) => {
     user: {
       id: user._id,
       name: user.name,
-      email: user.email
+      email: user.email,
+      cuisinePreferences: user.cuisinePreferences || []
     },
     token
   };
@@ -84,7 +85,8 @@ export const loginUser = async ({ email, password }) => {
     user: {
       id: user._id,
       name: user.name,
-      email: user.email
+      email: user.email,
+      cuisinePreferences: user.cuisinePreferences || []
     },
     token
   };

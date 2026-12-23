@@ -3,7 +3,6 @@ import { getFileUploadObject } from '../utils/format';
 
 let latestDiscoveryResponse = null;
 
-/** Recipe routes are expected from the backend contract; this checkout has no recipe module yet. */
 export function searchRecipes(token, query, cuisine) {
   const search = String(query || '').trim();
   const selectedCuisine = String(cuisine || '').trim();
@@ -17,6 +16,23 @@ export function searchRecipes(token, query, cuisine) {
 
 export function getFeaturedRecipes(token) {
   return apiRequest('/recipes/featured', { token });
+}
+
+export function getRecipeFeed(token, { cuisines = [], limit = 12 } = {}) {
+  const params = [];
+  const selectedCuisines = Array.isArray(cuisines)
+    ? cuisines.map((cuisine) => String(cuisine).trim()).filter(Boolean)
+    : [];
+
+  if (selectedCuisines.length) {
+    params.push(`cuisines=${encodeURIComponent(selectedCuisines.join(','))}`);
+  }
+  if (Number.isFinite(limit) && limit > 0) {
+    params.push(`limit=${encodeURIComponent(String(limit))}`);
+  }
+
+  const query = params.length ? `?${params.join('&')}` : '';
+  return apiRequest(`/recipes/feed${query}`, { token });
 }
 
 export function getRecipeById(token, recipeId) {

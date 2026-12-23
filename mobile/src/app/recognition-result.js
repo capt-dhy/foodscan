@@ -110,18 +110,22 @@ export default function RecognitionResultScreen() {
   })();
 
   const parsedManualNutrition = parseManualNutrition(manualNutrition);
-  const barcodeNutritionKnown = isBarcode
+  const matchedServerNutrition = isMeal
+    ? data.totalNutrition
+    : data.nutrition;
+  const serverNutritionKnown = isBarcode
     ? hasKnownNutrition(data.nutrition, 'open_food_facts')
-    : false;
+    : hasKnownNutrition(matchedServerNutrition, 'open_food_facts');
   const nutritionKnown = isBarcode
-    ? barcodeNutritionKnown
-    : Boolean(parsedManualNutrition);
+    ? serverNutritionKnown
+    : Boolean(parsedManualNutrition || serverNutritionKnown);
 
   const activeNutrition = isBarcode
-    ? barcodeNutritionKnown
+    ? serverNutritionKnown
       ? sanitizeNutritionObject(data.nutrition)
       : null
-    : parsedManualNutrition;
+    : parsedManualNutrition ||
+      (serverNutritionKnown ? sanitizeNutritionObject(matchedServerNutrition) : null);
 
   const remoteImageUrl =
     isValidRemoteImage(data.imageUrl || data.image || imageUri) &&
@@ -208,6 +212,7 @@ export default function RecognitionResultScreen() {
           value: item.estimatedServingSize?.value || 1,
           unit: item.estimatedServingSize?.unit || 'serving',
         },
+        ...(item.nutrition ? { nutrition: sanitizeNutritionObject(item.nutrition) } : {}),
       }))
     : [];
 
@@ -357,11 +362,23 @@ export default function RecognitionResultScreen() {
 
           {!isBarcode ? (
             <View style={styles.aiDisclaimer}>
-              <Ionicons name="sparkles" size={16} color={COLORS.warning} />
+              <Ionicons
+                name={serverNutritionKnown ? 'shield-checkmark' : 'sparkles'}
+                size={16}
+                color={serverNutritionKnown ? COLORS.primaryDark : COLORS.warning}
+              />
               <Text style={styles.aiDisclaimerText}>
-                Our AI identifies foods without fabricating exact nutrition. You
-                can enter estimates below or scan a product barcode for verified
-                database values.
+                {serverNutritionKnown
+                  ? `Nutrition matched from Open Food Facts${
+                      data.matchedProduct?.name
+                        ? ` (${data.matchedProduct.name})`
+                        : ''
+                    }${
+                      data.nutritionBasis === 'per_100g'
+                        ? ' · per 100g'
+                        : ' · scaled to estimated serving'
+                    }. You can adjust values below if needed.`
+                  : 'Our AI identifies foods without fabricating exact nutrition. You can enter estimates below or scan a product barcode for verified database values.'}
               </Text>
             </View>
           ) : null}

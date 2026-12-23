@@ -7,8 +7,9 @@ import {
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
 import * as ImageManipulator from 'expo-image-manipulator';
@@ -21,29 +22,40 @@ import {
   recognizeFoodImage,
   recognizeMealImage,
 } from '../services/scanService';
+import { discoverRecipesFromImage } from '../services/recipeService';
 import Button from '../components/Button';
 import { COLORS, RADIUS } from '../constants/theme';
 
+const CORNER_SIZE = 32;
+const CORNER_THICKNESS = 4;
+
 export default function FoodScanScreen() {
-  const { token, settings, triggerDashboardRefresh, handleUnauthorized } = useAuth();
+  const { token, settings, triggerDashboardRefresh, handleUnauthorized } =
+    useAuth();
+  const insets = useSafeAreaInsets();
+  const { width: screenW, height: screenH } = useWindowDimensions();
+  const frameSize = Math.round(Math.min(screenW * 0.65, screenH * 0.32, 256));
   const [permission, requestPermission] = useCameraPermissions();
-  const [mode, setMode] = useState('food'); // 'food' | 'meal'
+
+  const [mode, setMode] = useState('discover'); // recipe discovery, legacy food or meal recognition
   const [flashOn, setFlashOn] = useState(Boolean(settings?.useFlashByDefault));
   const [analyzing, setAnalyzing] = useState(false);
-  const [cameraReady, setCameraReady] = useState(false);
   const [isFocused, setIsFocused] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
+  const [lastImageUri, setLastImageUri] = useState(null);
   const cameraRef = useRef(null);
+  const requestInFlight = useRef(false);
 
   useFocusEffect(
     useCallback(() => {
       setIsFocused(true);
-      return () => {
-        setIsFocused(false);
-        setCameraReady(false);
-      };
+      return () => setIsFocused(false);
     }, [])
   );
+
+  const handleCameraError = useCallback((event) => {
+    setErrorMsg(event?.message || 'Camera failed to start on this device.');
+  }, []);
 
   const handleRequestCamera = async () => {
     if (permission && !permission.canAskAgain) {
@@ -68,10 +80,7 @@ export default function FoodScanScreen() {
       const manipulated = await ImageManipulator.manipulateAsync(
         uri,
         [{ resize: { width: 1024 } }],
-        {
-          compress: 0.78,
-          format: ImageManipulator.SaveFormat.JPEG,
-        }
+        { compress: 0.78, format: ImageManipulator.SaveFormat.JPEG }
       );
       return manipulated.uri;
     } catch {
@@ -80,16 +89,25 @@ export default function FoodScanScreen() {
   };
 
   const runRecognition = async (rawUri) => {
+    if (requestInFlight.current) return;
     if (!token) {
-      Alert.alert('Sign in required', 'Please log in to scan foods.');
+      Alert.alert('Sign in required', 'Please log in to discover recipes.');
       router.replace('/(auth)/login');
       return;
     }
 
     setErrorMsg('');
+    setLastImageUri(rawUri);
+    requestInFlight.current = true;
     setAnalyzing(true);
     try {
       const jpegUri = await normalizeImageToJpeg(rawUri);
+      if (mode === 'discover') {
+        await discoverRecipesFromImage(token, jpegUri);
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+        router.push({ pathname: '/recipe-results', params: { source: 'discover' } });
+        return;
+      }
       const response =
         mode === 'meal'
           ? await recognizeMealImage(token, jpegUri)
@@ -108,25 +126,28 @@ export default function FoodScanScreen() {
 
       if (settings?.autoSaveScans) {
         try {
+          const matchedNutrition =
+            mode === 'meal' ? data.totalNutrition : data.nutrition;
           await createScanRecord(token, {
             scanType: mode === 'meal' ? 'meal' : 'food',
             inputValue: null,
             image: remoteImage,
             result: {
               name: mode === 'meal' ? data.mealName : data.name,
-              brand: null,
+              brand: data.matchedProduct?.brand || null,
               description: data.description || null,
               category:
                 mode === 'meal'
                   ? data.mealType || 'meal'
                   : data.category || null,
             },
+            ...(matchedNutrition ? { nutrition: matchedNutrition } : {}),
             source: 'ai',
             status: 'successful',
           });
           triggerDashboardRefresh();
         } catch {
-          // Non-fatal: still display recognition result even if history save fails
+          // Non-fatal: still show recognition result
         }
       }
 
@@ -151,24 +172,21 @@ export default function FoodScanScreen() {
         () => {}
       );
       setErrorMsg(
-        err?.message || 'Unable to recognize this image. Please try again.'
+        err?.message || 'Unable to process this image. Please try again.'
       );
     } finally {
+      requestInFlight.current = false;
       setAnalyzing(false);
     }
   };
 
   const handleCapture = async () => {
     if (!cameraRef.current || analyzing) return;
-    if (!cameraReady) {
-      setErrorMsg('Camera is still starting up. Please wait a moment.');
-      return;
-    }
+    setErrorMsg('');
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
     try {
       const photo = await cameraRef.current.takePictureAsync({
-        quality: 0.8,
-        skipProcessing: false,
+        quality: 0.78,
       });
       if (photo?.uri) {
         await runRecognition(photo.uri);
@@ -181,7 +199,6 @@ export default function FoodScanScreen() {
   const handlePickGallery = async () => {
     if (analyzing) return;
     setErrorMsg('');
-
     try {
       const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!perm.granted) {
@@ -209,20 +226,25 @@ export default function FoodScanScreen() {
 
   if (!permission) {
     return (
-      <SafeAreaView style={styles.permissionScreen}>
+      <View style={styles.permissionScreen}>
         <ActivityIndicator size="large" color={COLORS.primary} />
-      </SafeAreaView>
+      </View>
     );
   }
 
   if (!permission.granted) {
     return (
-      <SafeAreaView style={styles.permissionScreen}>
+      <View
+        style={[
+          styles.permissionScreen,
+          { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 16 },
+        ]}
+      >
         <Pressable
           onPress={() =>
             router.canGoBack() ? router.back() : router.replace('/(tabs)/home')
           }
-          style={styles.permClose}
+          style={[styles.permClose, { top: insets.top + 12 }]}
         >
           <Ionicons name="close" size={24} color={COLORS.text} />
         </Pressable>
@@ -254,40 +276,40 @@ export default function FoodScanScreen() {
             style={styles.permBtnSecondary}
           />
           <Button
-            title="Enter Barcode Manually"
+            title="Scan or Enter Barcode"
             variant="ghost"
             icon="barcode-outline"
             onPress={() => router.replace('/barcode-scan')}
           />
         </View>
-      </SafeAreaView>
+      </View>
     );
   }
 
   return (
     <View style={styles.container}>
+      {/* Full-screen camera background */}
       {isFocused ? (
         <CameraView
           ref={cameraRef}
-          style={styles.camera}
+          style={StyleSheet.absoluteFill}
           facing="back"
-          active={isFocused}
           enableTorch={flashOn}
-          onCameraReady={() => {
-            setCameraReady(true);
-            setErrorMsg('');
-          }}
-          onMountError={(event) => {
-            setCameraReady(false);
-            setErrorMsg(
-              event?.message || 'Camera failed to start on this device.'
-            );
-          }}
+          onMountError={handleCameraError}
         />
       ) : null}
 
-      {/* Dim Overlay + Top/Bottom Controls */}
-      <SafeAreaView style={styles.overlay}>
+      {/* Transparent interface overlay */}
+      <View
+        style={[
+          styles.overlay,
+          {
+            paddingTop: insets.top + 8,
+            paddingBottom: Math.max(insets.bottom, 16) + 8,
+          },
+        ]}
+        pointerEvents="box-none"
+      >
         {/* Top Bar */}
         <View style={styles.topBar}>
           <Pressable
@@ -318,8 +340,13 @@ export default function FoodScanScreen() {
         </View>
 
         {/* Center Frame */}
-        <View style={styles.frameContainer}>
-          <View style={styles.scanFrame}>
+        <View style={styles.frameContainer} pointerEvents="none">
+          <View
+            style={[
+              styles.scanFrame,
+              { width: frameSize, height: frameSize },
+            ]}
+          >
             <View style={[styles.corner, styles.cornerTL]} />
             <View style={[styles.corner, styles.cornerTR]} />
             <View style={[styles.corner, styles.cornerBL]} />
@@ -329,10 +356,10 @@ export default function FoodScanScreen() {
               <View style={styles.analyzingBox}>
                 <ActivityIndicator size="large" color={COLORS.primary} />
                 <Text style={styles.analyzingTitle}>
-                  Analyzing {mode === 'meal' ? 'meal' : 'food'}...
+                  {mode === 'discover' ? 'Finding recipes' : `Analyzing ${mode}`}...
                 </Text>
                 <Text style={styles.analyzingSub}>
-                  Identifying visible items & portions
+                  {mode === 'discover' ? 'Looking for matching dishes' : 'Identifying visible items & portions'}
                 </Text>
               </View>
             ) : null}
@@ -341,14 +368,16 @@ export default function FoodScanScreen() {
           <Text style={styles.hintText}>
             {mode === 'meal'
               ? 'Frame the entire plate for best meal detection'
-              : 'Center the food inside the green frame'}
+              : mode === 'discover'
+                ? 'Center a prepared dish inside the frame'
+                : 'Center the food inside the green frame'}
           </Text>
 
           {errorMsg ? (
-            <View style={styles.errorPill}>
+            <Pressable onPress={() => lastImageUri && runRecognition(lastImageUri)} accessibilityRole="button" accessibilityLabel="Retry image processing" style={styles.errorPill}>
               <Ionicons name="alert-circle" size={16} color={COLORS.white} />
-              <Text style={styles.errorPillText}>{errorMsg}</Text>
-            </View>
+              <Text style={styles.errorPillText}>{errorMsg} Tap to retry.</Text>
+            </Pressable>
           ) : null}
         </View>
 
@@ -387,8 +416,13 @@ export default function FoodScanScreen() {
             </Pressable>
           </View>
 
-          {/* Mode Segmented Toggle */}
           <View style={styles.modeToggle}>
+            <Pressable
+              onPress={() => setMode('discover')}
+              style={[styles.modePill, mode === 'discover' && styles.modePillActive]}
+            >
+              <Text style={[styles.modeText, mode === 'discover' && styles.modeTextActive]}>Discover</Text>
+            </Pressable>
             <Pressable
               onPress={() => setMode('food')}
               style={[styles.modePill, mode === 'food' && styles.modePillActive]}
@@ -411,41 +445,31 @@ export default function FoodScanScreen() {
               </Text>
             </Pressable>
 
-            <Pressable
-              onPress={() => router.replace('/barcode-scan')}
-              style={styles.modePill}
-            >
-              <Text style={styles.modeText}>Barcode</Text>
-            </Pressable>
           </View>
         </View>
-      </SafeAreaView>
+      </View>
     </View>
   );
 }
-
-const CORNER_SIZE = 34;
-const CORNER_THICKNESS = 4;
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: COLORS.cameraBg,
-  },
-  camera: {
-    flex: 1,
+    overflow: 'hidden',
   },
   overlay: {
-    ...StyleSheet.absoluteFillObject,
-    justifyContent: 'space-between',
+    flex: 1,
     backgroundColor: 'transparent',
+    justifyContent: 'space-between',
+    zIndex: 1,
   },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 18,
-    paddingVertical: 10,
+    paddingVertical: 8,
   },
   topTitle: {
     fontSize: 17,
@@ -456,7 +480,7 @@ const styles = StyleSheet.create({
     width: 42,
     height: 42,
     borderRadius: 21,
-    backgroundColor: 'rgba(0,0,0,0.42)',
+    backgroundColor: 'rgba(0,0,0,0.45)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -467,11 +491,10 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 28,
+    paddingHorizontal: 24,
+    minHeight: 0,
   },
   scanFrame: {
-    width: 268,
-    height: 268,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -510,7 +533,7 @@ const styles = StyleSheet.create({
     borderBottomRightRadius: 18,
   },
   analyzingBox: {
-    backgroundColor: 'rgba(15, 23, 42, 0.82)',
+    backgroundColor: 'rgba(15, 23, 42, 0.85)',
     borderRadius: RADIUS.lg,
     paddingHorizontal: 24,
     paddingVertical: 20,
@@ -528,7 +551,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   hintText: {
-    marginTop: 22,
+    marginTop: 18,
     color: COLORS.white,
     fontSize: 14,
     fontWeight: '600',
@@ -538,14 +561,14 @@ const styles = StyleSheet.create({
     textShadowRadius: 4,
   },
   errorPill: {
-    marginTop: 14,
+    marginTop: 12,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(220, 38, 38, 0.9)',
+    backgroundColor: 'rgba(220, 38, 38, 0.92)',
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: RADIUS.pill,
-    maxWidth: '95%',
+    maxWidth: '94%',
   },
   errorPillText: {
     color: COLORS.white,
@@ -556,7 +579,7 @@ const styles = StyleSheet.create({
   },
   bottomControls: {
     paddingHorizontal: 24,
-    paddingBottom: 20,
+    paddingTop: 10,
     alignItems: 'center',
   },
   shutterRow: {
@@ -564,7 +587,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-around',
-    marginBottom: 20,
+    marginBottom: 16,
   },
   sideAction: {
     width: 50,
@@ -577,9 +600,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   shutterOuter: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
+    width: 74,
+    height: 74,
+    borderRadius: 37,
     borderWidth: 4,
     borderColor: COLORS.white,
     alignItems: 'center',
@@ -589,7 +612,7 @@ const styles = StyleSheet.create({
   shutterInner: {
     width: '100%',
     height: '100%',
-    borderRadius: 34,
+    borderRadius: 33,
     backgroundColor: COLORS.white,
   },
   shutterPressed: {
@@ -628,7 +651,6 @@ const styles = StyleSheet.create({
   },
   permClose: {
     position: 'absolute',
-    top: 52,
     right: 20,
     width: 40,
     height: 40,

@@ -24,14 +24,14 @@ export default function RootLayout() {
           <Stack.Screen
             name="scan"
             options={{
-              animation: 'slide_from_bottom',
+              animation: 'fade',
               contentStyle: { backgroundColor: COLORS.cameraBg },
             }}
           />
           <Stack.Screen
             name="barcode-scan"
             options={{
-              animation: 'slide_from_bottom',
+              animation: 'fade',
               contentStyle: { backgroundColor: COLORS.cameraBg },
             }}
           />
@@ -41,6 +41,8 @@ export default function RootLayout() {
           <Stack.Screen name="edit-profile" />
           <Stack.Screen name="feedback" />
           <Stack.Screen name="settings" />
+          <Stack.Screen name="recipe-results" />
+          <Stack.Screen name="recipe-details" />
         </Stack>
       </AuthProvider>
     </SafeAreaProvider>

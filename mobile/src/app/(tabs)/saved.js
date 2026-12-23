@@ -141,6 +141,11 @@ export default function SavedFoodsScreen() {
         <Text style={styles.countBadge}>{foods.length} saved</Text>
       </View>
 
+      <View style={styles.recipeNotice}>
+        <Ionicons name="information-circle-outline" size={17} color={COLORS.primaryDark} />
+        <Text style={styles.recipeNoticeText}>This list contains saved food and nutrition items. Recipe saving is not available yet.</Text>
+      </View>
+
       {foods.length > 0 ? (
         <View style={styles.searchWrap}>
           <Ionicons name="search-outline" size={18} color={COLORS.textMuted} />
@@ -304,6 +309,22 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: RADIUS.pill,
+  },
+  recipeNotice: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    marginHorizontal: 18,
+    marginBottom: 12,
+    padding: 11,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.primarySoft,
+  },
+  recipeNoticeText: {
+    flex: 1,
+    color: COLORS.textSecondary,
+    fontSize: 11,
+    lineHeight: 16,
   },
   searchWrap: {
     flexDirection: 'row',

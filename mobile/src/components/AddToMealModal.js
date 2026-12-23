@@ -11,7 +11,13 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, MEAL_TYPES, RADIUS, SHADOWS } from '../constants/theme';
-import { formatCalories, formatGrams, sanitizeNutritionObject } from '../utils/format';
+import {
+  NUTRITION_FIELDS,
+  formatCalories,
+  formatGrams,
+  hasKnownNutrition,
+  sanitizeNutritionObject,
+} from '../utils/format';
 import Button from './Button';
 import InputField from './InputField';
 
@@ -22,7 +28,8 @@ export default function AddToMealModal({
   initialName = 'My Meal',
   initialItems = [],
   initialMealType = 'lunch',
-  initialNutrition = {},
+  initialNutrition = null,
+  nutritionKnown = true,
   recognitionMethod = 'manual',
   image = null,
   loading = false,

@@ -12,40 +12,35 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { useAuth } from '../context/AuthContext';
 import Button from '../components/Button';
+import FoodScanLogo from '../components/FoodScanLogo';
 import { COLORS, RADIUS } from '../constants/theme';
 
-const { width } = Dimensions.get('window');
+const { width, height } = Dimensions.get('window');
 
 const SLIDES = [
   {
-    key: 'scan',
-    title: 'Scan Your Food',
-    description:
-      'Use your camera or barcode scanner to identify foods and look up nutrition details in seconds.',
-    image: require('../../assets/images/onboarding-scan.jpg'),
-    buttonLabel: 'Next',
-    showArrow: true,
-    secondaryLabel: 'Skip for now',
-  },
-  {
-    key: 'nutrition',
-    title: 'Know the Nutrition',
-    description:
-      'Track calories, protein, carbs, fat, and key micronutrients clearly with verified database info.',
+    key: 'discover',
+    title: 'Discover Delicious Meals',
+    description: 'Your next favourite meal is just a picture away.',
     image: require('../../assets/images/onboarding-nutrition.jpg'),
     buttonLabel: 'Next',
     showArrow: true,
-    secondaryLabel: 'Skip for now',
   },
   {
-    key: 'healthy',
-    title: 'Eat Healthier',
-    description:
-      'Build lasting habits, save favorite foods, log daily meals, and make smarter choices every day.',
+    key: 'snap',
+    title: 'Snap to Discover',
+    description: "Take a photo of any dish, and we'll find its recipe.",
+    image: require('../../assets/images/onboarding-scan.jpg'),
+    buttonLabel: 'Next',
+    showArrow: true,
+  },
+  {
+    key: 'cook',
+    title: 'Get Cooking',
+    description: 'Find ingredients and step-by-step instructions.',
     image: require('../../assets/images/onboarding-healthy.jpg'),
     buttonLabel: 'Get Started',
     showArrow: false,
-    secondaryLabel: 'Sign In',
   },
 ];
 
@@ -73,6 +68,10 @@ export default function OnboardingScreen() {
     finishTo('/(auth)/login');
   };
 
+  const handleSkip = () => {
+    finishTo('/(auth)/login');
+  };
+
   const onMomentumEnd = (e) => {
     const idx = Math.round(e.nativeEvent.contentOffset.x / width);
     if (idx !== activeIndex && idx >= 0 && idx < SLIDES.length) {
@@ -84,6 +83,19 @@ export default function OnboardingScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
+      <View style={styles.header}>
+        <FoodScanLogo size={32} subtitle="See a dish. Discover how to make it." />
+        {activeIndex < SLIDES.length - 1 ? (
+          <Pressable onPress={handleSkip} hitSlop={10} style={styles.skipButton}>
+            <Text style={styles.skipText}>Skip</Text>
+          </Pressable>
+        ) : (
+          <Pressable onPress={handleSecondaryPress} hitSlop={10} style={styles.skipButton}>
+            <Text style={styles.skipText}>Sign in</Text>
+          </Pressable>
+        )}
+      </View>
+
       <FlatList
         ref={listRef}
         data={SLIDES}
@@ -95,7 +107,7 @@ export default function OnboardingScreen() {
         onMomentumScrollEnd={onMomentumEnd}
         renderItem={({ item }) => (
           <View style={[styles.slide, { width }]}>
-            <View style={styles.imageContainer}>
+            <View style={[styles.imageContainer, { height: Math.min(height * 0.42, 300) }]}>
               <Image
                 source={item.image}
                 style={styles.image}
@@ -128,14 +140,6 @@ export default function OnboardingScreen() {
           iconRight={currentSlide.showArrow ? 'arrow-forward' : undefined}
           onPress={handlePrimaryPress}
         />
-
-        <Pressable
-          onPress={handleSecondaryPress}
-          style={styles.secondaryLink}
-          hitSlop={10}
-        >
-          <Text style={styles.secondaryText}>{currentSlide.secondaryLabel}</Text>
-        </Pressable>
       </View>
     </SafeAreaView>
   );
@@ -146,6 +150,23 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: COLORS.white,
   },
+  header: {
+    minHeight: 72,
+    paddingHorizontal: 20,
+    paddingTop: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  skipButton: {
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  skipText: {
+    color: COLORS.primaryDark,
+    fontSize: 14,
+    fontWeight: '700',
+  },
   slide: {
     flex: 1,
     alignItems: 'center',
@@ -154,7 +175,7 @@ const styles = StyleSheet.create({
   },
   imageContainer: {
     width: '100%',
-    height: 310,
+    height: 300,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 16,
@@ -183,14 +204,14 @@ const styles = StyleSheet.create({
   },
   controls: {
     paddingHorizontal: 24,
-    paddingBottom: 24,
-    paddingTop: 8,
+    paddingBottom: 20,
+    paddingTop: 0,
     alignItems: 'center',
   },
   dotsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 22,
+    marginBottom: 17,
     gap: 8,
   },
   dot: {
@@ -202,16 +223,5 @@ const styles = StyleSheet.create({
   dotActive: {
     width: 24,
     backgroundColor: COLORS.primary,
-  },
-  secondaryLink: {
-    marginTop: 14,
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-  },
-  secondaryText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: COLORS.primaryDark,
-    textDecorationLine: 'underline',
   },
 });

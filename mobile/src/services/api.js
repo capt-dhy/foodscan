@@ -1,5 +1,54 @@
 import API_BASE_URL from "../config/api";
 
+function uploadFormData(url, { method, headers, body }) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open(method, url);
+    xhr.timeout = 60000;
+
+    Object.entries(headers || {}).forEach(([key, value]) => {
+      if (value !== undefined && value !== null) {
+        xhr.setRequestHeader(key, String(value));
+      }
+    });
+
+    xhr.onload = () => {
+      let data = null;
+      try {
+        data = xhr.responseText ? JSON.parse(xhr.responseText) : null;
+      } catch {
+        data = null;
+      }
+
+      if (xhr.status < 200 || xhr.status >= 300) {
+        const error = new Error(
+          data?.message || `Request failed with status ${xhr.status}.`
+        );
+        error.status = xhr.status;
+        error.data = data;
+        reject(error);
+        return;
+      }
+
+      resolve(data);
+    };
+
+    xhr.onerror = () => {
+      reject(
+        new Error("Unable to reach FoodScan. Check your internet connection.")
+      );
+    };
+
+    xhr.ontimeout = () => {
+      reject(
+        new Error("FoodScan took too long to respond. Please try again.")
+      );
+    };
+
+    xhr.send(body);
+  });
+}
+
 export async function apiRequest(
   endpoint,
   { method = "GET", body, token, headers = {} } = {}
@@ -17,6 +66,14 @@ export async function apiRequest(
 
   if (token) {
     requestHeaders.Authorization = `Bearer ${token}`;
+  }
+
+  if (isFormData && typeof XMLHttpRequest !== "undefined") {
+    return uploadFormData(`${API_BASE_URL}${endpoint}`, {
+      method,
+      headers: requestHeaders,
+      body,
+    });
   }
 
   let response;

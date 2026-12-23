@@ -29,14 +29,24 @@ export const getProductByBarcode = async (barcode) => {
 
 // Search products by name
 export const searchProducts = async (query, page = 1, pageSize = 20) => {
-  const response = await openFoodFactsAPI.get("/search", {
-    params: {
-      search_terms: query,
-      page,
-      page_size: pageSize,
-      fields: "code,product_name,brands,image_url,nutriments"
+  const response = await axios.get(
+    "https://world.openfoodfacts.org/cgi/search.pl",
+    {
+      timeout: 15000,
+      headers: {
+        "User-Agent": "FoodScan/1.0"
+      },
+      params: {
+        search_terms: query,
+        search_simple: 1,
+        action: "process",
+        json: 1,
+        page,
+        page_size: pageSize,
+        fields: "code,product_name,brands,image_url,nutriments"
+      }
     }
-  });
+  );
 
   return {
     count: response.data.count || 0,

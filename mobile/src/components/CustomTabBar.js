@@ -8,11 +8,12 @@ import { COLORS, SHADOWS } from '../constants/theme';
 
 const TAB_CONFIG = {
   home: { label: 'Home', icon: 'home-outline', activeIcon: 'home' },
-  history: { label: 'History', icon: 'time-outline', activeIcon: 'time' },
-  'scan-tab': { label: 'Scan', isCenter: true },
+  explore: { label: 'Explore', icon: 'compass-outline', activeIcon: 'compass' },
+  'scan-tab': { label: 'Snap', isCenter: true },
   saved: { label: 'Saved', icon: 'bookmark-outline', activeIcon: 'bookmark' },
   profile: { label: 'Profile', icon: 'person-outline', activeIcon: 'person' },
 };
+const VISIBLE_TABS = new Set(['home', 'explore', 'scan-tab', 'saved', 'profile']);
 
 export default function CustomTabBar({ state, emitter, navigateToTab, insets: propInsets }) {
   const safeAreaInsets = useSafeAreaInsets();
@@ -24,31 +25,37 @@ export default function CustomTabBar({ state, emitter, navigateToTab, insets: pr
     router.push('/scan');
   };
 
+  const visibleRoutes = state.routes.filter((route) => VISIBLE_TABS.has(route.name));
+  const focusedKey = state.routes[state.index]?.key;
+
   return (
     <View style={[styles.wrapper, { paddingBottom: bottomPad }]}>
       <View style={styles.bar}>
-        {state.routes.map((route, index) => {
+        {visibleRoutes.map((route) => {
           const config = TAB_CONFIG[route.name] || {
             label: route.name,
             icon: 'ellipse-outline',
             activeIcon: 'ellipse',
           };
-          const isFocused = state.index === index;
+          const isFocused = focusedKey === route.key;
 
           if (config.isCenter) {
             return (
               <View key={route.key} style={styles.centerSlot}>
-                <Pressable
-                  onPress={handleScanPress}
-                  accessibilityRole="button"
-                  accessibilityLabel="Scan Food"
-                  style={({ pressed }) => [
-                    styles.scanFab,
-                    pressed && styles.scanFabPressed,
-                  ]}
-                >
-                  <Ionicons name="scan" size={27} color={COLORS.white} />
-                </Pressable>
+                <View style={styles.centerContent}>
+                  <Pressable
+                    onPress={handleScanPress}
+                    accessibilityRole="button"
+                    accessibilityLabel="Snap a dish"
+                    style={({ pressed }) => [
+                      styles.scanFab,
+                      pressed && styles.scanFabPressed,
+                    ]}
+                  >
+                    <Ionicons name="camera" size={25} color={COLORS.white} />
+                  </Pressable>
+                  <Text style={styles.centerLabel}>Snap</Text>
+                </View>
               </View>
             );
           }
@@ -130,14 +137,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  centerContent: {
+    alignItems: 'center',
+  },
   scanFab: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
+    width: 58,
+    height: 58,
+    borderRadius: 29,
     backgroundColor: COLORS.primary,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: -24,
+    marginTop: -19,
     borderWidth: 4,
     borderColor: COLORS.white,
     ...SHADOWS.fab,
@@ -145,5 +155,11 @@ const styles = StyleSheet.create({
   scanFabPressed: {
     transform: [{ scale: 0.94 }],
     backgroundColor: COLORS.primaryDark,
+  },
+  centerLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.primaryDark,
+    marginTop: 1,
   },
 });

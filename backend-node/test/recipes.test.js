@@ -6,6 +6,7 @@ import { parseRecognitionJson } from "../services/ai/foodRecognition.service.js"
 import {
   normalizeMeal,
   searchRecipes,
+  getRandomRecipe,
   getRecipe
 } from "../services/recipes/providers/themealdb.provider.js";
 import { recipeSearchSchema } from "../modules/recipes/recipes.validator.js";
@@ -123,6 +124,88 @@ test("provider search returns no results for an empty provider response", async 
   assert.deepEqual(recipes, []);
 });
 
+test("cuisine browsing fetches meals from matching provider areas", async () => {
+  const client = {
+    get: async (path, options) => {
+      if (path === "/list.php") {
+        return {
+          data: {
+            meals: [
+              { strArea: "Nigerian" },
+              { strArea: "Ghanaian" },
+              { strArea: "Moroccan" }
+            ]
+          }
+        };
+      }
+
+      const mealsByArea = {
+        Nigerian: [{ idMeal: "1", strMeal: "Jollof", strMealThumb: "https://example.com/jollof.jpg" }],
+        Ghanaian: [{ idMeal: "2", strMeal: "Waakye" }],
+        Moroccan: [{ idMeal: "3", strMeal: "Tagine" }]
+      };
+      return { data: { meals: mealsByArea[options.params.a] } };
+    }
+  };
+
+  const recipes = await searchRecipes("", "West African", client);
+  assert.deepEqual(recipes.map((recipe) => recipe.id), [
+    "themealdb:1",
+    "themealdb:2"
+  ]);
+  assert.equal(recipes[0].cuisine, "Nigerian");
+  assert.equal(recipes[0].imageUrl, "https://example.com/jollof.jpg");
+});
+
+test("broad cuisine browsing caps provider requests", async () => {
+  let filterRequests = 0;
+  const areas = [
+    "Nigerian", "Ghanaian", "Senegalese", "Ivorian", "Sierra Leonean",
+    "Liberian", "Gambian", "Togolese", "Beninese", "Burkinabe"
+  ];
+  const client = {
+    get: async (path) => {
+      if (path === "/list.php") {
+        return { data: { meals: areas.map((strArea) => ({ strArea })) } };
+      }
+      filterRequests += 1;
+      return { data: { meals: [] } };
+    }
+  };
+
+  await searchRecipes("", "African", client);
+  assert.equal(filterRequests, 8);
+});
+
+test("random provider recipe is normalized for the featured feed", async () => {
+  const client = {
+    get: async (path) => {
+      assert.equal(path, "/random.php");
+      return {
+        data: {
+          meals: [{
+            idMeal: "52772",
+            strMeal: "Jollof Rice",
+            strMealThumb: "https://example.com/jollof.jpg",
+            strInstructions: "Cook the rice."
+          }]
+        }
+      };
+    }
+  };
+
+  const recipe = await getRandomRecipe(client);
+  assert.equal(recipe.id, "themealdb:52772");
+  assert.equal(recipe.title, "Jollof Rice");
+});
+
+test("random provider rejects an empty response", async () => {
+  await assert.rejects(
+    () => getRandomRecipe({ get: async () => ({ data: { meals: null } }) }),
+    (error) => error.statusCode === 502
+  );
+});
+
 test("provider timeout is converted to a 504 error", async () => {
   const client = {
     get: async () => {
@@ -148,6 +231,11 @@ test("provider identifier is restricted to TheMealDB IDs", async () => {
 test("search validation rejects missing queries", () => {
   const result = recipeSearchSchema.safeParse({});
   assert.equal(result.success, false);
+});
+
+test("search validation accepts cuisine-only browsing", () => {
+  const result = recipeSearchSchema.safeParse({ cuisine: "West African" });
+  assert.equal(result.success, true);
 });
 
 test("recipe discovery rejects a missing image", async () => {

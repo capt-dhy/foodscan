@@ -1,14 +1,20 @@
 import { getRecipeProvider } from "./providers/index.js";
 
 export async function searchRecipes(normalizedName, cuisine) {
-  if (!normalizedName || typeof normalizedName !== "string") {
-    const error = new Error("A recipe search name is required.");
+  const query = typeof normalizedName === "string" ? normalizedName.trim() : "";
+  if (!query && !cuisine) {
+    const error = new Error("A recipe search name or cuisine is required.");
     error.statusCode = 400;
     throw error;
   }
 
   const provider = getRecipeProvider();
-  return provider.searchRecipes(normalizedName.trim(), cuisine);
+  return provider.searchRecipes(query, cuisine);
+}
+
+export async function getFeaturedRecipe() {
+  const provider = getRecipeProvider();
+  return provider.getRandomRecipe();
 }
 
 export async function getRecipe(id) {

@@ -40,6 +40,21 @@ export const searchRecipes = async (req, res, next) => {
   }
 };
 
+export const getFeaturedRecipe = async (req, res, next) => {
+  try {
+    const recipe = await recipesService.getFeaturedRecipe();
+    res.status(200).json({
+      success: true,
+      data: {
+        recipes: [recipe],
+        total: 1
+      }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const getRecipe = async (req, res, next) => {
   try {
     const recipe = await recipesService.getRecipe(req.params.id);

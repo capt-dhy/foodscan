@@ -41,9 +41,9 @@ export default function RecipeResultsScreen() {
       return;
     }
 
-    if (!submittedQuery.trim()) {
+    if (!submittedQuery.trim() && !selectedCuisine.trim()) {
       setStatus('empty');
-      setMessage('Enter a dish, ingredient or cuisine to search.');
+      setMessage('Enter a dish or ingredient, or choose a cuisine to browse.');
       return;
     }
     if (!token) {

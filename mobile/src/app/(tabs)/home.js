@@ -6,9 +6,16 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../context/AuthContext';
 import { COLORS, RADIUS } from '../../constants/theme';
 import { getFirstName } from '../../utils/format';
-import RecipeStatus from '../../components/RecipeStatus';
+import FeaturedRecipeFeed from '../../components/FeaturedRecipeFeed';
 
-const browseCategories = ['Nigerian', 'West African', 'Asian', 'European', 'Breakfast', 'Desserts'];
+const browseCategories = [
+  { name: 'Nigerian', cuisine: 'Nigerian' },
+  { name: 'West African', cuisine: 'West African' },
+  { name: 'Asian', cuisine: 'Asian' },
+  { name: 'European', cuisine: 'European' },
+  { name: 'Breakfast' },
+  { name: 'Desserts' },
+];
 
 export default function HomeScreen() {
   const { user } = useAuth();
@@ -33,11 +40,11 @@ export default function HomeScreen() {
           <View style={styles.snapIcon}><Ionicons name="camera-outline" size={23} color={COLORS.white} /></View>
         </Pressable>
 
-        <View style={styles.sectionHead}><View><Text style={styles.sectionTitle}>Featured recipes</Text><Text style={styles.sectionNote}>Recipes will appear when the recipe service is available.</Text></View></View>
-        <RecipeStatus type="unavailable" title="Recipe feed unavailable" message="The current backend does not expose a recipe feed yet. Search or browse a category when recipe endpoints are ready." />
+        <View style={styles.sectionHead}><View><Text style={styles.sectionTitle}>Featured recipe</Text><Text style={styles.sectionNote}>A fresh pick to inspire your next meal</Text></View></View>
+        <FeaturedRecipeFeed />
 
         <View style={styles.sectionHead}><View><Text style={styles.sectionTitle}>Explore flavours</Text><Text style={styles.sectionNote}>Choose a cuisine or meal category</Text></View><Pressable onPress={() => router.navigate('/(tabs)/explore')} accessibilityRole="button"><Text style={styles.seeAll}>Explore</Text></Pressable></View>
-        <View style={styles.categoryGrid}>{browseCategories.map((category) => <Pressable key={category} onPress={() => router.push({ pathname: '/recipe-results', params: { q: category } })} style={({ pressed }) => [styles.category, pressed && styles.pressed]} accessibilityRole="button"><Text style={styles.categoryText}>{category}</Text><Ionicons name="arrow-forward" size={15} color={COLORS.primaryDark} /></Pressable>)}</View>
+        <View style={styles.categoryGrid}>{browseCategories.map((category) => <Pressable key={category.name} onPress={() => router.push({ pathname: '/recipe-results', params: category.cuisine ? { cuisine: category.cuisine } : { q: category.name } })} style={({ pressed }) => [styles.category, pressed && styles.pressed]} accessibilityRole="button"><Text style={styles.categoryText}>{category.name}</Text><Ionicons name="arrow-forward" size={15} color={COLORS.primaryDark} /></Pressable>)}</View>
       </ScrollView>
     </SafeAreaView>
   );

@@ -43,6 +43,7 @@ export default function RootLayout() {
           <Stack.Screen name="settings" />
           <Stack.Screen name="recipe-results" />
           <Stack.Screen name="recipe-details" />
+          <Stack.Screen name="cooking" />
         </Stack>
       </AuthProvider>
     </SafeAreaProvider>

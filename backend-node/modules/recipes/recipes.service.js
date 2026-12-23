@@ -43,6 +43,10 @@ export async function searchRecipes(query, cuisine) {
   return { recipes, total: recipes.length };
 }
 
+export async function getFeaturedRecipe() {
+  return recipeSearch.getFeaturedRecipe();
+}
+
 export async function getRecipe(id) {
   return recipeSearch.getRecipe(id);
 }

@@ -5,9 +5,18 @@ let latestDiscoveryResponse = null;
 
 /** Recipe routes are expected from the backend contract; this checkout has no recipe module yet. */
 export function searchRecipes(token, query, cuisine) {
-  const q = encodeURIComponent(String(query || '').trim());
-  const cuisineParam = cuisine ? `&cuisine=${encodeURIComponent(String(cuisine).trim())}` : '';
-  return apiRequest(`/recipes/search?q=${q}${cuisineParam}`, { token });
+  const search = String(query || '').trim();
+  const selectedCuisine = String(cuisine || '').trim();
+  const params = [];
+  if (search) params.push(`q=${encodeURIComponent(search)}`);
+  if (selectedCuisine) {
+    params.push(`cuisine=${encodeURIComponent(selectedCuisine)}`);
+  }
+  return apiRequest(`/recipes/search?${params.join('&')}`, { token });
+}
+
+export function getFeaturedRecipes(token) {
+  return apiRequest('/recipes/featured', { token });
 }
 
 export function getRecipeById(token, recipeId) {
@@ -33,3 +42,6 @@ export function discoverRecipesFromImage(token, imageUri) {
 export function getLatestDiscoveryResponse() {
   return latestDiscoveryResponse;
 }
+
+export const getRecipe = getRecipeById;
+export const discoverRecipes = discoverRecipesFromImage;

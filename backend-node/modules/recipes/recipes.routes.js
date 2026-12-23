@@ -4,6 +4,7 @@ import { uploadImage } from "../../middleware/upload.middleware.js";
 import {
   discoverRecipes,
   searchRecipes,
+  getFeaturedRecipe,
   getRecipe
 } from "./recipes.controller.js";
 
@@ -12,6 +13,7 @@ const router = Router();
 router.use(protect);
 
 router.post("/discover", uploadImage, discoverRecipes);
+router.get("/featured", getFeaturedRecipe);
 router.get("/search", searchRecipes);
 router.get("/:id", getRecipe);
 

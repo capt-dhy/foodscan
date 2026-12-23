@@ -1,16 +1,26 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 import { router } from 'expo-router';
 import {
+  addRecentRecipe,
   clearAuthToken,
+  clearRecentRecipes,
   clearUserCache,
   getAppSettings,
   getAuthToken,
-  getDailyGoals,
+  getCuisinePreferences,
   getOnboardingDone,
+  getRecentRecipes,
   getUserCache,
   saveAppSettings,
   saveAuthToken,
-  saveDailyGoals,
+  saveCuisinePreferences,
   saveUserCache,
   setOnboardingDone,
 } from '../services/storage';
@@ -21,7 +31,7 @@ import {
   registerAccount,
   updateUserProfile,
 } from '../services/authService';
-import { DEFAULT_GOALS, DEFAULT_SETTINGS } from '../constants/theme';
+import { DEFAULT_SETTINGS } from '../constants/theme';
 
 const AuthContext = createContext(null);
 
@@ -30,18 +40,24 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [isHydrated, setIsHydrated] = useState(false);
   const [hasCompletedOnboarding, setHasCompletedOnboarding] = useState(false);
-  const [goals, setGoals] = useState(DEFAULT_GOALS);
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
-  const [dashboardRefreshKey, setDashboardRefreshKey] = useState(0);
+  const [cuisinePreferences, setCuisinePreferences] = useState([]);
+  const [recentRecipes, setRecentRecipes] = useState([]);
+  const [recipesRefreshKey, setRecipesRefreshKey] = useState(0);
 
-  const triggerDashboardRefresh = useCallback(() => {
-    setDashboardRefreshKey((prev) => prev + 1);
+  const triggerRecipesRefresh = useCallback(() => {
+    setRecipesRefreshKey((prev) => prev + 1);
   }, []);
 
   const logout = useCallback(async () => {
     setToken(null);
     setUser(null);
-    await Promise.all([clearAuthToken(), clearUserCache()]);
+    setRecentRecipes([]);
+    await Promise.all([
+      clearAuthToken(),
+      clearUserCache(),
+      clearRecentRecipes(),
+    ]);
   }, []);
 
   useEffect(() => {
@@ -49,20 +65,28 @@ export function AuthProvider({ children }) {
 
     async function hydrate() {
       try {
-        const [storedToken, cachedUser, onboarded, storedGoals, storedSettings] =
-          await Promise.all([
-            getAuthToken(),
-            getUserCache(),
-            getOnboardingDone(),
-            getDailyGoals(),
-            getAppSettings(),
-          ]);
+        const [
+          storedToken,
+          cachedUser,
+          onboarded,
+          storedSettings,
+          storedCuisines,
+          storedRecent,
+        ] = await Promise.all([
+          getAuthToken(),
+          getUserCache(),
+          getOnboardingDone(),
+          getAppSettings(),
+          getCuisinePreferences(),
+          getRecentRecipes(),
+        ]);
 
         if (!mounted) return;
 
         setHasCompletedOnboarding(onboarded);
-        setGoals(storedGoals);
         setSettings(storedSettings);
+        setCuisinePreferences(storedCuisines);
+        setRecentRecipes(storedRecent);
 
         if (storedToken) {
           setToken(storedToken);
@@ -78,9 +102,24 @@ export function AuthProvider({ children }) {
                 ...(cachedUser || {}),
                 id: meUser.id || cachedUser?.id,
                 email: meUser.email || cachedUser?.email,
+                ...(meUser.name ? { name: meUser.name } : {}),
+                ...(meUser.profileImage !== undefined
+                  ? { profileImage: meUser.profileImage }
+                  : {}),
+                ...(Array.isArray(meUser.cuisinePreferences)
+                  ? { cuisinePreferences: meUser.cuisinePreferences }
+                  : {}),
               };
               setUser(merged);
               await saveUserCache(merged);
+
+              if (
+                Array.isArray(meUser.cuisinePreferences) &&
+                meUser.cuisinePreferences.length > 0
+              ) {
+                setCuisinePreferences(meUser.cuisinePreferences);
+                await saveCuisinePreferences(meUser.cuisinePreferences);
+              }
             }
           } catch (err) {
             if (mounted && err?.status === 401) {
@@ -114,6 +153,12 @@ export function AuthProvider({ children }) {
     setToken(nextToken);
     setUser(nextUser);
     await Promise.all([saveAuthToken(nextToken), saveUserCache(nextUser)]);
+
+    if (Array.isArray(nextUser.cuisinePreferences)) {
+      setCuisinePreferences(nextUser.cuisinePreferences);
+      await saveCuisinePreferences(nextUser.cuisinePreferences);
+    }
+
     return nextUser;
   }, []);
 
@@ -164,12 +209,6 @@ export function AuthProvider({ children }) {
     await setOnboardingDone(true);
   }, []);
 
-  const updateGoals = useCallback(async (nextGoals) => {
-    const saved = await saveDailyGoals(nextGoals);
-    setGoals(saved);
-    return saved;
-  }, []);
-
   const updateSettings = useCallback(
     async (partial) => {
       const merged = { ...settings, ...partial };
@@ -179,6 +218,40 @@ export function AuthProvider({ children }) {
     },
     [settings]
   );
+
+  const updateCuisinePreferences = useCallback(
+    async (nextCuisines) => {
+      const saved = await saveCuisinePreferences(nextCuisines);
+      setCuisinePreferences(saved);
+      if (token) {
+        try {
+          const response = await updateUserProfile(token, {
+            cuisinePreferences: saved,
+          });
+          const updated = response?.data;
+          if (updated) {
+            const merged = {
+              ...(user || {}),
+              ...(updated || {}),
+              id: updated?._id || updated?.id || user?.id,
+            };
+            setUser(merged);
+            await saveUserCache(merged);
+          }
+        } catch {
+          // Keep local preference if server is temporarily unavailable or not yet deployed
+        }
+      }
+      return saved;
+    },
+    [token, user]
+  );
+
+  const recordRecentRecipe = useCallback(async (recipe) => {
+    const next = await addRecentRecipe(recipe);
+    setRecentRecipes(next);
+    return next;
+  }, []);
 
   const handleUnauthorized = useCallback(
     async (err) => {
@@ -199,9 +272,10 @@ export function AuthProvider({ children }) {
       isAuthenticated: Boolean(token),
       isHydrated,
       hasCompletedOnboarding,
-      goals,
       settings,
-      dashboardRefreshKey,
+      cuisinePreferences,
+      recentRecipes,
+      recipesRefreshKey,
       login,
       register,
       logout,
@@ -209,18 +283,22 @@ export function AuthProvider({ children }) {
       updateProfile,
       removeAccount,
       completeOnboarding,
-      updateGoals,
       updateSettings,
-      triggerDashboardRefresh,
+      updateCuisinePreferences,
+      recordRecentRecipe,
+      triggerRecipesRefresh,
+      // Kept as a no-op alias during parallel transition
+      triggerDashboardRefresh: triggerRecipesRefresh,
     }),
     [
       token,
       user,
       isHydrated,
       hasCompletedOnboarding,
-      goals,
       settings,
-      dashboardRefreshKey,
+      cuisinePreferences,
+      recentRecipes,
+      recipesRefreshKey,
       login,
       register,
       logout,
@@ -228,9 +306,10 @@ export function AuthProvider({ children }) {
       updateProfile,
       removeAccount,
       completeOnboarding,
-      updateGoals,
       updateSettings,
-      triggerDashboardRefresh,
+      updateCuisinePreferences,
+      recordRecentRecipe,
+      triggerRecipesRefresh,
     ]
   );
 

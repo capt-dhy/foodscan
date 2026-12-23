@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   Alert,
+  Pressable,
   ScrollView,
   StyleSheet,
   Switch,
@@ -13,28 +14,24 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../context/AuthContext';
 import { checkApiHealth } from '../services/api';
 import ScreenHeader from '../components/ScreenHeader';
-import InputField from '../components/InputField';
 import Button from '../components/Button';
 import ConfirmModal from '../components/ConfirmModal';
-import { COLORS, RADIUS, SHADOWS } from '../constants/theme';
+import { COLORS, CUISINE_OPTIONS, RADIUS, SHADOWS } from '../constants/theme';
 
 export default function SettingsScreen() {
   const {
-    goals,
+    cuisinePreferences,
     settings,
-    updateGoals,
+    updateCuisinePreferences,
     updateSettings,
     removeAccount,
     handleUnauthorized,
   } = useAuth();
 
-  const [calories, setCalories] = useState(String(goals?.calories ?? 2000));
-  const [protein, setProtein] = useState(String(goals?.protein ?? 100));
-  const [carbohydrates, setCarbohydrates] = useState(
-    String(goals?.carbohydrates ?? 250)
+  const [selectedCuisines, setSelectedCuisines] = useState(
+    Array.isArray(cuisinePreferences) ? cuisinePreferences : []
   );
-  const [fat, setFat] = useState(String(goals?.fat ?? 65));
-  const [savingGoals, setSavingGoals] = useState(false);
+  const [savingCuisines, setSavingCuisines] = useState(false);
 
   const [checkingApi, setCheckingApi] = useState(false);
   const [apiStatus, setApiStatus] = useState(null);
@@ -42,24 +39,26 @@ export default function SettingsScreen() {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState(false);
 
-  const handleSaveGoals = async () => {
-    const nextGoals = {
-      calories: Math.max(500, Math.round(Number(calories) || 2000)),
-      protein: Math.max(10, Math.round(Number(protein) || 100)),
-      carbohydrates: Math.max(20, Math.round(Number(carbohydrates) || 250)),
-      fat: Math.max(10, Math.round(Number(fat) || 65)),
-    };
+  const toggleCuisine = (cuisine) => {
+    setSelectedCuisines((prev) =>
+      prev.includes(cuisine)
+        ? prev.filter((item) => item !== cuisine)
+        : [...prev, cuisine]
+    );
+  };
 
-    setSavingGoals(true);
+  const handleSaveCuisines = async () => {
+    setSavingCuisines(true);
     try {
-      await updateGoals(nextGoals);
-      setCalories(String(nextGoals.calories));
-      setProtein(String(nextGoals.protein));
-      setCarbohydrates(String(nextGoals.carbohydrates));
-      setFat(String(nextGoals.fat));
-      Alert.alert('Goals Saved', 'Your daily nutrition targets are updated.');
+      await updateCuisinePreferences(selectedCuisines);
+      Alert.alert(
+        'Preferences Saved',
+        selectedCuisines.length > 0
+          ? 'Your cuisine preferences will personalise your recipe feed.'
+          : 'Cleared cuisine preferences. You will see all cuisines.'
+      );
     } finally {
-      setSavingGoals(false);
+      setSavingCuisines(false);
     }
   };
 
@@ -102,57 +101,44 @@ export default function SettingsScreen() {
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
-        {/* Daily Nutrition Goals */}
+        {/* Cuisine Preferences */}
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>Daily Nutrition Targets</Text>
+          <Text style={styles.cardTitle}>Cuisine Preferences</Text>
           <Text style={styles.cardSub}>
-            Stored locally on your device to calculate dashboard progress rings.
+            Choose the cuisines you love to personalise your Home feed. Syncs
+            with your FoodScan account.
           </Text>
 
-          <View style={styles.row}>
-            <View style={styles.half}>
-              <InputField
-                label="Calories (kcal)"
-                value={calories}
-                onChangeText={setCalories}
-                keyboardType="number-pad"
-              />
-            </View>
-            <View style={styles.half}>
-              <InputField
-                label="Protein (g)"
-                value={protein}
-                onChangeText={setProtein}
-                keyboardType="number-pad"
-              />
-            </View>
-          </View>
-
-          <View style={styles.row}>
-            <View style={styles.half}>
-              <InputField
-                label="Carbs (g)"
-                value={carbohydrates}
-                onChangeText={setCarbohydrates}
-                keyboardType="number-pad"
-              />
-            </View>
-            <View style={styles.half}>
-              <InputField
-                label="Fat (g)"
-                value={fat}
-                onChangeText={setFat}
-                keyboardType="number-pad"
-              />
-            </View>
+          <View style={styles.chipGrid}>
+            {CUISINE_OPTIONS.map((cuisine) => {
+              const selected = selectedCuisines.includes(cuisine);
+              return (
+                <Pressable
+                  key={cuisine}
+                  onPress={() => toggleCuisine(cuisine)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  style={[styles.chip, selected && styles.chipSelected]}
+                >
+                  <Text
+                    style={[
+                      styles.chipText,
+                      selected && styles.chipTextSelected,
+                    ]}
+                  >
+                    {cuisine}
+                  </Text>
+                </Pressable>
+              );
+            })}
           </View>
 
           <Button
-            title="Save Targets"
+            title="Save Preferences"
             icon="checkmark-outline"
             size="md"
-            loading={savingGoals}
-            onPress={handleSaveGoals}
+            loading={savingCuisines}
+            onPress={handleSaveCuisines}
           />
         </View>
 
@@ -162,26 +148,9 @@ export default function SettingsScreen() {
 
           <View style={styles.switchRow}>
             <View style={styles.switchInfo}>
-              <Text style={styles.switchLabel}>Auto-save scans to history</Text>
-              <Text style={styles.switchDesc}>
-                Automatically record recognized foods and barcodes in history.
-              </Text>
-            </View>
-            <Switch
-              value={Boolean(settings?.autoSaveScans)}
-              onValueChange={(val) => updateSettings({ autoSaveScans: val })}
-              trackColor={{ false: COLORS.border, true: COLORS.primaryBorder }}
-              thumbColor={settings?.autoSaveScans ? COLORS.primary : '#f4f3f4'}
-            />
-          </View>
-
-          <View style={styles.divider} />
-
-          <View style={styles.switchRow}>
-            <View style={styles.switchInfo}>
               <Text style={styles.switchLabel}>Camera flash by default</Text>
               <Text style={styles.switchDesc}>
-                Start the food scanner with torch enabled.
+                Start the dish camera with torch enabled.
               </Text>
             </View>
             <Switch
@@ -196,9 +165,9 @@ export default function SettingsScreen() {
 
           <View style={styles.switchRow}>
             <View style={styles.switchInfo}>
-              <Text style={styles.switchLabel}>In-app daily tips</Text>
+              <Text style={styles.switchLabel}>Recipe tips & updates</Text>
               <Text style={styles.switchDesc}>
-                Show daily nutrition tips in your dashboard updates.
+                Show cooking tips and discovery updates in the app.
               </Text>
             </View>
             <Switch
@@ -258,8 +227,8 @@ export default function SettingsScreen() {
         <View style={styles.dangerCard}>
           <Text style={styles.dangerTitle}>Danger Zone</Text>
           <Text style={styles.dangerSub}>
-            Deleting your account permanently removes your profile, scans, meals,
-            and saved foods from FoodScan.
+            Deleting your account permanently removes your profile and saved
+            recipes from FoodScan.
           </Text>
           <Button
             title="Delete Account"
@@ -316,12 +285,31 @@ const styles = StyleSheet.create({
     marginBottom: 14,
     lineHeight: 18,
   },
-  row: {
+  chipGrid: {
     flexDirection: 'row',
-    gap: 10,
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 14,
   },
-  half: {
-    flex: 1,
+  chip: {
+    paddingHorizontal: 13,
+    paddingVertical: 8,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.surfaceMuted,
+    borderWidth: 1,
+    borderColor: COLORS.borderLight,
+  },
+  chipSelected: {
+    backgroundColor: COLORS.primarySoft,
+    borderColor: COLORS.primary,
+  },
+  chipText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: COLORS.textSecondary,
+  },
+  chipTextSelected: {
+    color: COLORS.primaryDark,
   },
   switchRow: {
     flexDirection: 'row',

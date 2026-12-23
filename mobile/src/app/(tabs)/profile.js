@@ -11,42 +11,24 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../context/AuthContext';
-import { getUserScans } from '../../services/scanService';
-import { getUserMeals } from '../../services/mealService';
-import { getSavedFoods } from '../../services/savedFoodService';
+import { getSavedRecipes } from '../../services/savedRecipeService';
 import ConfirmModal from '../../components/ConfirmModal';
 import { COLORS, RADIUS, SHADOWS } from '../../constants/theme';
 import { getInitials, isValidRemoteImage } from '../../utils/format';
 
 export default function ProfileScreen() {
-  const { user, token, logout } = useAuth();
-  const [counts, setCounts] = useState({ scans: 0, meals: 0, saved: 0 });
+  const { user, token, logout, cuisinePreferences, recentRecipes } = useAuth();
+  const [savedCount, setSavedCount] = useState(0);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
 
   const loadStats = useCallback(async () => {
     if (!token) return;
     try {
-      const [scansRes, mealsRes, savedRes] = await Promise.allSettled([
-        getUserScans(token),
-        getUserMeals(token),
-        getSavedFoods(token),
-      ]);
-      setCounts({
-        scans:
-          scansRes.status === 'fulfilled'
-            ? scansRes.value?.count ?? scansRes.value?.data?.length ?? 0
-            : 0,
-        meals:
-          mealsRes.status === 'fulfilled'
-            ? mealsRes.value?.count ?? mealsRes.value?.data?.length ?? 0
-            : 0,
-        saved:
-          savedRes.status === 'fulfilled'
-            ? savedRes.value?.count ?? savedRes.value?.data?.length ?? 0
-            : 0,
-      });
+      const res = await getSavedRecipes(token);
+      const count = res?.count ?? (Array.isArray(res?.data) ? res.data.length : 0);
+      setSavedCount(count);
     } catch {
-      // Keep previous counts quietly
+      // Saved-recipes endpoint may not be deployed yet
     }
   }, [token]);
 
@@ -71,15 +53,15 @@ export default function ProfileScreen() {
     },
     {
       key: 'saved',
-      label: 'My Saved Foods',
+      label: 'Saved Recipes',
       icon: 'bookmark-outline',
-      onPress: () => router.push('/(tabs)/saved'),
+      onPress: () => router.navigate('/(tabs)/saved'),
     },
     {
-      key: 'meals',
-      label: 'My Meals',
+      key: 'cuisines',
+      label: 'Cuisine Preferences',
       icon: 'restaurant-outline',
-      onPress: () => router.push('/meals'),
+      onPress: () => router.push('/settings'),
     },
     {
       key: 'feedback',
@@ -97,7 +79,11 @@ export default function ProfileScreen() {
       key: 'help',
       label: 'Help & Support',
       icon: 'help-circle-outline',
-      onPress: () => router.push({ pathname: '/feedback', params: { defaultType: 'bug_report' } }),
+      onPress: () =>
+        router.push({
+          pathname: '/feedback',
+          params: { defaultType: 'bug_report' },
+        }),
     },
   ];
 
@@ -118,7 +104,6 @@ export default function ProfileScreen() {
           </Pressable>
         </View>
 
-        {/* User Avatar & Info */}
         <View style={styles.profileCard}>
           <View style={styles.avatarRing}>
             {isValidRemoteImage(user?.profileImage) ? (
@@ -138,30 +123,41 @@ export default function ProfileScreen() {
           <Text style={styles.name}>{user?.name || 'FoodScan Member'}</Text>
           <Text style={styles.email}>{user?.email || ''}</Text>
 
-          <View style={styles.statusBadge}>
-            <Ionicons name="shield-checkmark" size={13} color={COLORS.primary} />
-            <Text style={styles.statusText}>Healthy Lifestyle</Text>
-          </View>
+          {cuisinePreferences.length > 0 ? (
+            <View style={styles.statusBadge}>
+              <Ionicons name="restaurant" size={12} color={COLORS.primary} />
+              <Text style={styles.statusText}>
+                {cuisinePreferences.slice(0, 3).join(' · ')}
+              </Text>
+            </View>
+          ) : (
+            <Pressable
+              onPress={() => router.push('/settings')}
+              style={styles.statusBadge}
+            >
+              <Ionicons name="add-circle-outline" size={13} color={COLORS.primary} />
+              <Text style={styles.statusText}>Choose favourite cuisines</Text>
+            </Pressable>
+          )}
 
           <View style={styles.statsRow}>
             <View style={styles.statCell}>
-              <Text style={styles.statValue}>{counts.scans}</Text>
-              <Text style={styles.statLabel}>Scans</Text>
-            </View>
-            <View style={styles.statDivider} />
-            <View style={styles.statCell}>
-              <Text style={styles.statValue}>{counts.meals}</Text>
-              <Text style={styles.statLabel}>Meals</Text>
-            </View>
-            <View style={styles.statDivider} />
-            <View style={styles.statCell}>
-              <Text style={styles.statValue}>{counts.saved}</Text>
+              <Text style={styles.statValue}>{savedCount}</Text>
               <Text style={styles.statLabel}>Saved</Text>
+            </View>
+            <View style={styles.statDivider} />
+            <View style={styles.statCell}>
+              <Text style={styles.statValue}>{cuisinePreferences.length}</Text>
+              <Text style={styles.statLabel}>Cuisines</Text>
+            </View>
+            <View style={styles.statDivider} />
+            <View style={styles.statCell}>
+              <Text style={styles.statValue}>{recentRecipes.length}</Text>
+              <Text style={styles.statLabel}>Explored</Text>
             </View>
           </View>
         </View>
 
-        {/* Menu Card */}
         <View style={styles.menuCard}>
           {menuItems.map((item, idx) => (
             <Pressable
@@ -174,7 +170,11 @@ export default function ProfileScreen() {
               ]}
             >
               <View style={styles.menuIconWrap}>
-                <Ionicons name={item.icon} size={20} color={COLORS.primaryDark} />
+                <Ionicons
+                  name={item.icon}
+                  size={20}
+                  color={COLORS.primaryDark}
+                />
               </View>
               <Text style={styles.menuLabel}>{item.label}</Text>
               <Ionicons
@@ -205,13 +205,13 @@ export default function ProfileScreen() {
           </Pressable>
         </View>
 
-        <Text style={styles.versionText}>FoodScan Mobile · v1.0.0</Text>
+        <Text style={styles.versionText}>FoodScan · Recipe Discovery v1.0</Text>
       </ScrollView>
 
       <ConfirmModal
         visible={showLogoutConfirm}
         title="Log out?"
-        message="You will need to sign in again to access your scans and meals."
+        message="You will need to sign in again to access your saved recipes."
         confirmLabel="Log Out"
         destructive
         icon="log-out-outline"
@@ -228,7 +228,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.background,
   },
   content: {
-    paddingHorizontal: 18,
+    paddingHorizontal: 20,
     paddingTop: 10,
     paddingBottom: 30,
   },
@@ -239,7 +239,7 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   screenTitle: {
-    fontSize: 24,
+    fontSize: 25,
     fontWeight: '800',
     color: COLORS.text,
     letterSpacing: -0.4,
@@ -309,7 +309,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.primaryBorder,
     paddingHorizontal: 12,
-    paddingVertical: 4,
+    paddingVertical: 5,
     borderRadius: RADIUS.pill,
   },
   statusText: {

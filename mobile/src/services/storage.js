@@ -2,16 +2,18 @@ import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import { DEFAULT_GOALS, DEFAULT_SETTINGS } from '../constants/theme';
+import { DEFAULT_SETTINGS } from '../constants/theme';
 
 const KEYS = {
   AUTH_TOKEN: 'foodscan_auth_token',
   USER_CACHE: 'foodscan_user_cache',
   ONBOARDING_DONE: 'foodscan_onboarding_done',
-  DAILY_GOALS: 'foodscan_daily_goals',
   APP_SETTINGS: 'foodscan_app_settings',
+  CUISINE_PREFS: 'foodscan_cuisine_preferences',
+  RECENT_RECIPES: 'foodscan_recent_recipes',
 };
 
+const MAX_RECENT_RECIPES = 12;
 const isWeb = Platform.OS === 'web';
 
 async function setSecureItem(key, value) {
@@ -99,21 +101,6 @@ export async function getOnboardingDone() {
   }
 }
 
-export async function saveDailyGoals(goals) {
-  const merged = { ...DEFAULT_GOALS, ...goals };
-  await AsyncStorage.setItem(KEYS.DAILY_GOALS, JSON.stringify(merged));
-  return merged;
-}
-
-export async function getDailyGoals() {
-  try {
-    const raw = await AsyncStorage.getItem(KEYS.DAILY_GOALS);
-    return raw ? { ...DEFAULT_GOALS, ...JSON.parse(raw) } : { ...DEFAULT_GOALS };
-  } catch {
-    return { ...DEFAULT_GOALS };
-  }
-}
-
 export async function saveAppSettings(settings) {
   const merged = { ...DEFAULT_SETTINGS, ...settings };
   await AsyncStorage.setItem(KEYS.APP_SETTINGS, JSON.stringify(merged));
@@ -128,5 +115,65 @@ export async function getAppSettings() {
       : { ...DEFAULT_SETTINGS };
   } catch {
     return { ...DEFAULT_SETTINGS };
+  }
+}
+
+export async function saveCuisinePreferences(cuisines = []) {
+  const clean = Array.isArray(cuisines)
+    ? [...new Set(cuisines.map((c) => String(c || '').trim()).filter(Boolean))]
+    : [];
+  await AsyncStorage.setItem(KEYS.CUISINE_PREFS, JSON.stringify(clean));
+  return clean;
+}
+
+export async function getCuisinePreferences() {
+  try {
+    const raw = await AsyncStorage.getItem(KEYS.CUISINE_PREFS);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function getRecentRecipes() {
+  try {
+    const raw = await AsyncStorage.getItem(KEYS.RECENT_RECIPES);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function addRecentRecipe(recipe) {
+  if (!recipe?.id) return getRecentRecipes();
+  const entry = {
+    id: recipe.id,
+    title: recipe.title || 'Recipe',
+    imageUrl: recipe.imageUrl || recipe.image || null,
+    cuisine: recipe.cuisine || null,
+    category: recipe.category || null,
+    viewedAt: new Date().toISOString(),
+  };
+
+  try {
+    const existing = await getRecentRecipes();
+    const next = [entry, ...existing.filter((r) => r.id !== entry.id)].slice(
+      0,
+      MAX_RECENT_RECIPES
+    );
+    await AsyncStorage.setItem(KEYS.RECENT_RECIPES, JSON.stringify(next));
+    return next;
+  } catch {
+    return [entry];
+  }
+}
+
+export async function clearRecentRecipes() {
+  try {
+    await AsyncStorage.removeItem(KEYS.RECENT_RECIPES);
+  } catch {
+    // Ignore cleanup errors
   }
 }

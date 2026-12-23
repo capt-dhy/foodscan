@@ -28,16 +28,6 @@ export default function RootLayout() {
               contentStyle: { backgroundColor: COLORS.cameraBg },
             }}
           />
-          <Stack.Screen
-            name="barcode-scan"
-            options={{
-              animation: 'fade',
-              contentStyle: { backgroundColor: COLORS.cameraBg },
-            }}
-          />
-          <Stack.Screen name="recognition-result" />
-          <Stack.Screen name="nutrition-details" />
-          <Stack.Screen name="meals" />
           <Stack.Screen name="edit-profile" />
           <Stack.Screen name="feedback" />
           <Stack.Screen name="settings" />

@@ -17,11 +17,6 @@ import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
 import { useAuth } from '../context/AuthContext';
-import {
-  createScanRecord,
-  recognizeFoodImage,
-  recognizeMealImage,
-} from '../services/scanService';
 import { discoverRecipesFromImage } from '../services/recipeService';
 import Button from '../components/Button';
 import { COLORS, RADIUS } from '../constants/theme';
@@ -30,14 +25,12 @@ const CORNER_SIZE = 32;
 const CORNER_THICKNESS = 4;
 
 export default function FoodScanScreen() {
-  const { token, settings, triggerDashboardRefresh, handleUnauthorized } =
-    useAuth();
+  const { token, settings, handleUnauthorized } = useAuth();
   const insets = useSafeAreaInsets();
   const { width: screenW, height: screenH } = useWindowDimensions();
   const frameSize = Math.round(Math.min(screenW * 0.65, screenH * 0.32, 256));
   const [permission, requestPermission] = useCameraPermissions();
 
-  const [mode, setMode] = useState('discover'); // recipe discovery, legacy food or meal recognition
   const [flashOn, setFlashOn] = useState(Boolean(settings?.useFlashByDefault));
   const [analyzing, setAnalyzing] = useState(false);
   const [isFocused, setIsFocused] = useState(true);
@@ -102,69 +95,13 @@ export default function FoodScanScreen() {
     setAnalyzing(true);
     try {
       const jpegUri = await normalizeImageToJpeg(rawUri);
-      if (mode === 'discover') {
-        await discoverRecipesFromImage(token, jpegUri);
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-        router.push({ pathname: '/recipe-results', params: { source: 'discover' } });
-        return;
-      }
-      const response =
-        mode === 'meal'
-          ? await recognizeMealImage(token, jpegUri)
-          : await recognizeFoodImage(token, jpegUri);
-
-      const data = response?.data;
-      if (!data) {
-        throw new Error('No recognition result returned by the server.');
-      }
-
-      const remoteImage =
-        typeof (data.imageUrl || data.image) === 'string' &&
-        (data.imageUrl || data.image).startsWith('http')
-          ? data.imageUrl || data.image
-          : null;
-
-      if (settings?.autoSaveScans) {
-        try {
-          const matchedNutrition =
-            mode === 'meal' ? data.totalNutrition : data.nutrition;
-          await createScanRecord(token, {
-            scanType: mode === 'meal' ? 'meal' : 'food',
-            inputValue: null,
-            image: remoteImage,
-            result: {
-              name: mode === 'meal' ? data.mealName : data.name,
-              brand: data.matchedProduct?.brand || null,
-              description: data.description || null,
-              category:
-                mode === 'meal'
-                  ? data.mealType || 'meal'
-                  : data.category || null,
-            },
-            ...(matchedNutrition ? { nutrition: matchedNutrition } : {}),
-            source: 'ai',
-            status: 'successful',
-          });
-          triggerDashboardRefresh();
-        } catch {
-          // Non-fatal: still show recognition result
-        }
-      }
-
+      await discoverRecipesFromImage(token, jpegUri);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
         () => {}
       );
-
       router.push({
-        pathname: '/recognition-result',
-        params: {
-          result: JSON.stringify({
-            kind: mode === 'meal' ? 'ai_meal' : 'ai_food',
-            source: 'ai',
-            imageUri: remoteImage || jpegUri,
-            data,
-          }),
-        },
+        pathname: '/recipe-results',
+        params: { source: 'discover' },
       });
     } catch (err) {
       if (await handleUnauthorized(err)) return;
@@ -255,8 +192,8 @@ export default function FoodScanScreen() {
           </View>
           <Text style={styles.permTitle}>Camera Access Needed</Text>
           <Text style={styles.permMessage}>
-            FoodScan uses your camera to identify foods and scan product barcodes.
-            You can also choose an existing photo from your gallery.
+            FoodScan uses your camera to identify dishes and find matching
+            recipes. You can also choose an existing photo from your gallery.
           </Text>
           <Button
             title={
@@ -274,12 +211,6 @@ export default function FoodScanScreen() {
             icon="images-outline"
             onPress={handlePickGallery}
             style={styles.permBtnSecondary}
-          />
-          <Button
-            title="Scan or Enter Barcode"
-            variant="ghost"
-            icon="barcode-outline"
-            onPress={() => router.replace('/barcode-scan')}
           />
         </View>
       </View>
@@ -322,9 +253,7 @@ export default function FoodScanScreen() {
             <Ionicons name="arrow-back" size={22} color={COLORS.white} />
           </Pressable>
 
-          <Text style={styles.topTitle}>
-            {mode === 'meal' ? 'Scan Meal' : 'Scan Food'}
-          </Text>
+          <Text style={styles.topTitle}>Snap a Dish</Text>
 
           <Pressable
             onPress={() => setFlashOn((prev) => !prev)}
@@ -355,22 +284,16 @@ export default function FoodScanScreen() {
             {analyzing ? (
               <View style={styles.analyzingBox}>
                 <ActivityIndicator size="large" color={COLORS.primary} />
-                <Text style={styles.analyzingTitle}>
-                  {mode === 'discover' ? 'Finding recipes' : `Analyzing ${mode}`}...
-                </Text>
+                <Text style={styles.analyzingTitle}>Finding recipes...</Text>
                 <Text style={styles.analyzingSub}>
-                  {mode === 'discover' ? 'Looking for matching dishes' : 'Identifying visible items & portions'}
+                  Looking for matching dishes
                 </Text>
               </View>
             ) : null}
           </View>
 
           <Text style={styles.hintText}>
-            {mode === 'meal'
-              ? 'Frame the entire plate for best meal detection'
-              : mode === 'discover'
-                ? 'Center a prepared dish inside the frame'
-                : 'Center the food inside the green frame'}
+            Center a prepared dish inside the frame
           </Text>
 
           {errorMsg ? (
@@ -407,44 +330,13 @@ export default function FoodScanScreen() {
             </Pressable>
 
             <Pressable
-              onPress={() => router.replace('/barcode-scan')}
+              onPress={() => router.replace('/(tabs)/explore')}
               disabled={analyzing}
-              accessibilityLabel="Switch to barcode scanner"
+              accessibilityLabel="Search recipes"
               style={styles.sideAction}
             >
-              <Ionicons name="barcode-outline" size={24} color={COLORS.white} />
+              <Ionicons name="search-outline" size={24} color={COLORS.white} />
             </Pressable>
-          </View>
-
-          <View style={styles.modeToggle}>
-            <Pressable
-              onPress={() => setMode('discover')}
-              style={[styles.modePill, mode === 'discover' && styles.modePillActive]}
-            >
-              <Text style={[styles.modeText, mode === 'discover' && styles.modeTextActive]}>Discover</Text>
-            </Pressable>
-            <Pressable
-              onPress={() => setMode('food')}
-              style={[styles.modePill, mode === 'food' && styles.modePillActive]}
-            >
-              <Text
-                style={[styles.modeText, mode === 'food' && styles.modeTextActive]}
-              >
-                Food
-              </Text>
-            </Pressable>
-
-            <Pressable
-              onPress={() => setMode('meal')}
-              style={[styles.modePill, mode === 'meal' && styles.modePillActive]}
-            >
-              <Text
-                style={[styles.modeText, mode === 'meal' && styles.modeTextActive]}
-              >
-                Meal
-              </Text>
-            </Pressable>
-
           </View>
         </View>
       </View>
@@ -620,28 +512,6 @@ const styles = StyleSheet.create({
   },
   shutterDisabled: {
     opacity: 0.5,
-  },
-  modeToggle: {
-    flexDirection: 'row',
-    backgroundColor: 'rgba(0,0,0,0.52)',
-    borderRadius: RADIUS.pill,
-    padding: 4,
-  },
-  modePill: {
-    paddingHorizontal: 20,
-    paddingVertical: 8,
-    borderRadius: RADIUS.pill,
-  },
-  modePillActive: {
-    backgroundColor: COLORS.primary,
-  },
-  modeText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: 'rgba(255,255,255,0.82)',
-  },
-  modeTextActive: {
-    color: COLORS.white,
   },
   permissionScreen: {
     flex: 1,

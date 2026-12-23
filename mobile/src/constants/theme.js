@@ -19,16 +19,6 @@ export const COLORS = {
   border: '#E5E7EB',
   borderLight: '#EEF2F0',
 
-  protein: '#2563EB',
-  proteinSoft: '#EFF6FF',
-  carbs: '#16A34A',
-  carbsSoft: '#F0FDF4',
-  fat: '#F59E0B',
-  fatSoft: '#FFFBEB',
-  sugar: '#EC4899',
-  fiber: '#0D9488',
-  sodium: '#6366F1',
-
   warning: '#D97706',
   warningSoft: '#FEF3C7',
   warningBorder: '#FDE68A',
@@ -89,64 +79,36 @@ export const SHADOWS = {
   },
 };
 
-export const DEFAULT_GOALS = {
-  calories: 2000,
-  protein: 100,
-  carbohydrates: 250,
-  fat: 65,
-};
-
 export const DEFAULT_SETTINGS = {
   notificationsEnabled: true,
-  autoSaveScans: true,
   useFlashByDefault: false,
-  servingUnit: 'g',
 };
 
-export const MEAL_TYPES = [
-  { key: 'breakfast', label: 'Breakfast', icon: 'sunny-outline' },
-  { key: 'lunch', label: 'Lunch', icon: 'restaurant-outline' },
-  { key: 'dinner', label: 'Dinner', icon: 'moon-outline' },
-  { key: 'snack', label: 'Snack', icon: 'nutrition-outline' },
-  { key: 'other', label: 'Other', icon: 'ellipsis-horizontal-outline' },
+export const CUISINE_OPTIONS = [
+  'Nigerian',
+  'West African',
+  'East African',
+  'North African',
+  'Moroccan',
+  'Egyptian',
+  'Italian',
+  'Asian',
+  'Chinese',
+  'Indian',
+  'Japanese',
+  'Mexican',
+  'American',
+  'British',
+  'French',
+  'Mediterranean',
 ];
 
+// Kept aligned with backend-node validators/feedback.validator.js enum
 export const FEEDBACK_TYPES = [
-  { key: 'incorrect_nutrition', label: 'Incorrect Nutrition' },
-  { key: 'wrong_recognition', label: 'Wrong Recognition' },
-  { key: 'missing_product', label: 'Missing Product' },
+  { key: 'wrong_recognition', label: 'Wrong Dish Match' },
+  { key: 'missing_product', label: 'Missing Recipe' },
+  { key: 'incorrect_nutrition', label: 'Inaccurate Details' },
   { key: 'bug_report', label: 'Bug Report' },
   { key: 'suggestion', label: 'Suggestion' },
   { key: 'other', label: 'Other' },
-];
-
-export const HEALTHY_TIPS = [
-  {
-    id: 'tip-1',
-    title: 'Color Your Plate',
-    body: 'Add at least two colorful fruits or vegetables to your meals today for extra fiber and micronutrients.',
-    category: 'Balance',
-    icon: 'leaf-outline',
-  },
-  {
-    id: 'tip-2',
-    title: 'Prioritize Protein Early',
-    body: 'Starting your day with a protein-rich breakfast supports steady energy and reduces midday cravings.',
-    category: 'Energy',
-    icon: 'fitness-outline',
-  },
-  {
-    id: 'tip-3',
-    title: 'Read Per-100g Labels',
-    body: 'When scanning barcodes, check serving sizes — packaged snacks often contain more than one serving.',
-    category: 'Smart Scanning',
-    icon: 'barcode-outline',
-  },
-  {
-    id: 'tip-4',
-    title: 'Stay Hydrated',
-    body: 'Drinking a glass of water before meals supports digestion and helps recognize natural fullness cues.',
-    category: 'Hydration',
-    icon: 'water-outline',
-  },
 ];

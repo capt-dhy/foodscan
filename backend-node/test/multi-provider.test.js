@@ -150,6 +150,36 @@ test("buildSearchIntent extracts country, cuisine, and dietary preference determ
   assert.equal(intent.aiEnhanced, false);
 });
 
+test("buildSearchIntent recognizes Nigerian local dishes, aliases, and ingredients", () => {
+  const kukaIntent = buildSearchIntent({ query: "Find me traditional Nigerian dishes made with kuka" });
+  assert.equal(kukaIntent.country, "Nigeria");
+  assert.equal(kukaIntent.cuisine, "Nigerian");
+  assert.ok(kukaIntent.matchedIngredients.includes("kuka"));
+  assert.ok(kukaIntent.aliases.includes("baobab leaf"));
+
+  const tuwoIntent = buildSearchIntent({ query: "Tuwo Shinkafa with Miyan Kuka" });
+  assert.equal(tuwoIntent.country, "Nigeria");
+  assert.ok(tuwoIntent.matchedDishes.includes("Tuwo Shinkafa"));
+  assert.ok(tuwoIntent.matchedDishes.includes("Miyan Kuka"));
+
+  const aliasCases = [
+    { query: "Tuwo Masara", expected: "Tuwo Masara" },
+    { query: "Afang soup", expected: "Afang Soup" },
+    { query: "white soup", expected: "Ofe Nsala" },
+    { query: "Edikaikong", expected: "Edikang Ikong" },
+    { query: "Gbegiri and abula", expected: "Gbegiri" },
+    { query: "Ukwa porridge", expected: "Ukwa" },
+    { query: "moin moin", expected: "Moi Moi" },
+    { query: "kosai", expected: "Akara" },
+  ];
+
+  for (const { query, expected } of aliasCases) {
+    const res = buildSearchIntent({ query });
+    assert.equal(res.country, "Nigeria", `Expected Nigeria for "${query}"`);
+    assert.ok(res.matchedDishes.includes(expected), `Expected ${expected} for "${query}"`);
+  }
+});
+
 test("selectProviders prioritizes verified coverage and skips unavailable providers", () => {
   const intent = buildSearchIntent({ query: "Find traditional Nigerian vegetarian meals." });
   const selection = selectProviders(intent, {

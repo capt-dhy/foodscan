@@ -1,14 +1,24 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, RADIUS, SHADOWS } from '../constants/theme';
 
 export function RecipeImage({ uri, style, iconSize = 30 }) {
   const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [uri]);
+
   return (
     <View style={[styles.imageFallback, style]}>
       {uri && !failed ? (
-        <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="cover" onError={() => setFailed(true)} />
+        <Image
+          source={{ uri }}
+          style={styles.imageFill}
+          resizeMode="cover"
+          onError={() => setFailed(true)}
+        />
       ) : (
         <Ionicons name="restaurant-outline" size={iconSize} color={COLORS.primary} />
       )}
@@ -98,6 +108,7 @@ const styles = StyleSheet.create({
   compact: { width: 190 },
   content: { overflow: 'hidden' },
   image: { width: '100%', height: 140, backgroundColor: COLORS.surfaceMuted },
+  imageFill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, width: '100%', height: '100%' },
   imageFallback: { alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.primarySoft, overflow: 'hidden' },
   saveButton: { position: 'absolute', right: 9, top: 9, width: 38, height: 38, borderRadius: 19, backgroundColor: COLORS.white, alignItems: 'center', justifyContent: 'center', ...SHADOWS.card },
   savingButton: { opacity: 0.8 },

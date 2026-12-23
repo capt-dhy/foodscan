@@ -244,6 +244,7 @@ export default function RecipeResultsScreen() {
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
+          style={styles.filtersScroll}
           contentContainerStyle={styles.filters}
           accessibilityLabel="Filter by cuisine"
         >
@@ -320,8 +321,9 @@ const styles = StyleSheet.create({
   headerTitle: { color: COLORS.text, fontSize: 17, fontWeight: '800' },
   search: { height: 48, flexDirection: 'row', alignItems: 'center', gap: 9, marginHorizontal: 18, marginTop: 8, paddingHorizontal: 13, backgroundColor: COLORS.white, borderWidth: 1, borderColor: COLORS.borderLight, borderRadius: RADIUS.md },
   input: { flex: 1, color: COLORS.text, fontSize: 13 },
-  filters: { paddingHorizontal: 18, paddingVertical: 10, gap: 8 },
-  chip: { paddingVertical: 8, paddingHorizontal: 12, borderRadius: RADIUS.pill, backgroundColor: COLORS.white, borderWidth: 1, borderColor: COLORS.borderLight },
+  filtersScroll: { flexGrow: 0, flexShrink: 0 },
+  filters: { paddingHorizontal: 18, paddingVertical: 10, gap: 8, alignItems: 'center' },
+  chip: { alignSelf: 'center', paddingVertical: 8, paddingHorizontal: 14, borderRadius: RADIUS.pill, backgroundColor: COLORS.white, borderWidth: 1, borderColor: COLORS.borderLight },
   chipActive: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
   chipText: { color: COLORS.textSecondary, fontSize: 11, fontWeight: '600' },
   chipTextActive: { color: COLORS.white },
